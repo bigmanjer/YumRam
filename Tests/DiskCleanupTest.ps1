@@ -96,8 +96,21 @@ try{ [void](Invoke-YumDiskCleanup -Keys @()); Assert-That (Test-Path -LiteralPat
      foreach($k in $saved.Keys){ $script:Yum.Config[$k]=$saved[$k] }
      Assert-That ([int]$pg.Total -eq @($useKeys).Count -and [int]$pg.Done -eq [int]$pg.Total -and [bool]$pg.Finished) ('Clean progress counts every category and ends finished ({0} of {1}).' -f $pg.Done,$pg.Total) }finally{ $script:Yum.ConfigDirectory=$oldDir; Remove-Item -LiteralPath $logTmp -Recurse -Force -ErrorAction SilentlyContinue }
 $dx=[IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\DiskCleanup.xaml')); Assert-That ($dx -match 'x:Name="OpenFolder"' -and $dx -match 'x:Name="SeeDeleted"') 'Disk cleanup lets you look first and see what was deleted.'
-Assert-That ((Get-YumStorageSenseOn) -is [bool]) 'Storage Sense status is read.'
-Assert-That ([IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\DiskCleanup.xaml')) -match 'x:Name="StorageSense"') 'Disk cleanup shows Windows Storage Sense.'
+# 5.18.0: YUMRAM's own forced delete (Windows.old) - deletes everything, removes links without following them.
+Initialize-YumOwnedDeleteType
+$od=Join-Path $env:TEMP ('yum-owned-'+[guid]::NewGuid().ToString('N').Substring(0,8)); $keep=$od+'-target'
+New-Item -ItemType Directory (Join-Path $od 'a\b'),$keep -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $od 'a\b\x.dll'),'x'); [IO.File]::WriteAllText((Join-Path $od 'ro.txt'),'y'); (Get-Item (Join-Path $od 'ro.txt')).IsReadOnly=$true
+[IO.File]::WriteAllText((Join-Path $keep 'mine.txt'),'must stay')
+cmd /c mklink /J "$od\link" "$keep" | Out-Null
+$r=[YumOwnedDelete]::Delete($od,$true)
+Assert-That (-not (Test-Path $od) -and (Test-Path (Join-Path $keep 'mine.txt')) -and $r.Deleted -ge 2) ('Forced delete removes the whole folder (read-only files too) and never follows a link inside ({0} deleted).' -f $r.Deleted)
+Remove-Item $keep -Recurse -Force -ErrorAction SilentlyContinue
+$rb=@(Get-YumRecycleBinFolders)
+Assert-That (@($rb | Where-Object { $_ -notmatch '\\\$Recycle\.Bin\\S-1-5-' }).Count -eq 0) ('Recycle Bin: only this account''s own folders ({0} drive(s)).' -f $rb.Count)# 5.18.0 (owner: the program does the work, not Windows): no Windows cleaning tools anywhere in Disk cleanup.
+$dc=[IO.File]::ReadAllText((Join-Path $root 'Core\DiskCleanup.ps1'))
+Assert-That ($dc -notmatch '(?i)Dism\.exe|cleanmgr|Clear-RecycleBin|Delete-DeliveryOptimizationCache|sagerun') 'Disk cleanup uses no Windows cleaning tools (DISM, cleanmgr, Clear-RecycleBin, Delivery Optimization cmdlet).'
+Assert-That ([IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\DiskCleanup.xaml')) -notmatch 'StorageSense') 'No Storage Sense button.'
 $sw=[Diagnostics.Stopwatch]::StartNew(); $rows=@(Measure-YumDiskJunk); $ms=$sw.ElapsedMilliseconds
 Assert-That ($rows.Count -eq $cats.Count) 'Every category is measured.'
 $x=[IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\MainWindow.xaml')); Assert-That ($x -match 'x:Name="DiskCleanup"') 'Sidebar has Disk cleanup.'

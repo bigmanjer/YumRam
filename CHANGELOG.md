@@ -1,5 +1,42 @@
 # Changelog
 
+# YUMRAM 5.18.0 — Security page, better uninstall, disk cleanup without Windows' tools, much more Windows bloat
+
+- **New page: Security** (sidebar). Reads the protection you have - **any** antivirus (Bitdefender, ESET, Norton… via
+  Windows Security Center, not only Microsoft's), firewall, administrator prompts, Secure Boot, disk encryption,
+  Remote Desktop, SMBv1, Windows updates and your VPN (any brand; installed VPN apps can be opened). Defender
+  details only when Defender is the one protecting you (real-time, virus list age, tamper protection, adware / PUA
+  blocking with a one-click turn-on, ransomware protection, exclusions). Memory integrity is shown as "your call"
+  only - it blocks undervolting tools such as ThrottleStop.
+- **YUMRAM's own threat check** (no outside engine): the places malware hides - Run keys and Startup folders,
+  scheduled tasks, services running from user/temp folders, hidden WMI triggers, a hijacked hosts file or proxy,
+  browser policies forcing extensions - with signer checks; it only reports. Tested with a fake malware-style entry.
+- **App updates**: lists programs with a newer version (22 on the test PC) and updates one on request.
+- **ClamAV (open source)**: optional second-opinion scan of Downloads when you install ClamAV yourself (its virus
+  list is kept in YUMRAM's folder - no administrator). Honest note in the app: ~60% detection in an independent test.
+- **Recommendations without Microsoft**: Bitdefender Free; avoid Avast/AVG (FTC 2024) and Kaspersky (US ban 2024);
+  second-opinion scanners (Emsisoft, ESET Online Scanner, AdwCleaner, ClamAV); Proton VPN / Mullvad (open-source,
+  audited apps). Links open the official sites; nothing is downloaded by YUMRAM.
+- **Uninstall programs - fixed** (user report: an uninstalled program stayed in the list and an empty table with
+  only a header and "OK" appeared). Programs listed twice (64- and 32-bit entry) are now one line; an entry whose
+  program is gone (Windows Installer no longer knows it, or its uninstaller file is missing) is shown as
+  **Broken entry** with "Clean up broken entry…" (entry backed up to .reg, then removed, plus leftovers) - like
+  BCUninstaller's orphans / Geek's forced removal. 32-bit entries are backed up from their real WOW6432Node path. The
+  empty leftovers table is hidden. A program whose folder still has files is never called broken.
+- **Uninstall**: a Windows restore point first when YUMRAM runs as administrator (like Revo); **History** button
+  (uninstall-history.txt).
+- **Disk cleanup without Windows' tools** (owner: "I want the program to do it, not Windows"): DISM component
+  clean-up and Windows Disk Cleanup (cleanmgr) are gone; the Recycle Bin and Delivery Optimization are cleaned by
+  YUMRAM's own code; **Windows.old** and upgrade leftovers are removed by YUMRAM itself (takes ownership where Windows
+  locked files; links never followed). Storage Sense link removed. Side effect: the Recycle Bin size is now right -
+  Windows reported deleted folders as 0 bytes (12 KB shown vs 979 MB really there on the test PC).
+- **Windows bloat**: 28 more apps (Bing Search, Paint 3D, 3D Viewer, OneNote for Windows 10, Mobile Plans, promoted
+  games and apps…) and 12 more settings (Microsoft account nags in Start, feedback pop-ups, suggested actions,
+  background game recording, recent files in Start / File Explorer, Spotlight desktop icon, Task View button, big
+  search box, activity history, Edge startup boost / background / sidebar / shopping, Chrome background mode) - all
+  undoable exactly. Research: Win11Debloat, WinUtil, O&O ShutUp10++.
+- Tests: new SecurityTest; UninstallerTest (broken entries), DiskCleanupTest (forced delete, no Windows tools),
+  WindowsBloatTest; the UI test opens Security.
 # YUMRAM 5.17.2 — YUMRAM now stands for "Yume's Ultimate Machine Rescue And Maintenance"
 
 - **The name has a meaning** (owner's choice): **Y**ume's **U**ltimate **M**achine **R**escue **A**nd

@@ -10,6 +10,7 @@
 #  - Removing leftovers is undoable: folders and shortcuts go to the Recycle Bin, registry keys are exported to a .reg
 #    backup first (double-click it to restore). Every removal is listed.
 
+$script:YumMsiInstaller=$null   # Windows Installer COM object, created on first use (strict mode: must exist)
 $script:YumUninstallRoots=@(
     @{Hive='HKLM';View='Registry64';Path='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';Scope='All users'},
     @{Hive='HKLM';View='Registry32';Path='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';Scope='All users'},
@@ -44,6 +45,40 @@ function Get-YumProgramAdvice {
     return @{Advice='Your call';Why='Remove it if you no longer use it. Its own uninstaller runs, and YUMRAM then looks for what it left behind.'}
 }
 
+function Get-YumMsiProductState {
+    # 5.18.0: Windows Installer's own answer for a product code: 5 = installed; anything else = not installed (an
+    # entry in the list without the program behind it). $null when Windows Installer cannot be asked.
+    param([string]$ProductCode)
+    if($ProductCode -notmatch '^\{[0-9A-Fa-f\-]{36}\}$'){ return $null }
+    try{
+        if($null -eq $script:YumMsiInstaller){ $script:YumMsiInstaller=New-Object -ComObject WindowsInstaller.Installer }
+        return [int]$script:YumMsiInstaller.GetType().InvokeMember('ProductState','GetProperty',$null,$script:YumMsiInstaller,@($ProductCode))
+    }catch{ return $null }
+}
+
+function Get-YumUninstallEntryProblem {
+    # 5.18.0 (user report: an uninstalled program stayed in the list): an entry is "broken" when the program behind it
+    # is gone - Windows Installer no longer knows the product, or its uninstaller file is missing. Like BCUninstaller's
+    # "orphaned" and Geek's "forced removal" cases. Returns '' when the entry is fine.
+    param([bool]$IsMsi,[string]$ProductCode,[string]$UninstallString,[string]$Location='')
+    # Safety: a program whose install folder still holds files is never called broken.
+    try{ if($Location -and [IO.Directory]::Exists($Location) -and @([IO.Directory]::EnumerateFileSystemEntries($Location) | Select-Object -First 1).Count){ return '' } }catch{}
+    $code=$ProductCode
+    if(-not $code -and $UninstallString -match '(?i)msiexec(\.exe)?["]?\s+/[IX]\s*(\{[0-9A-F\-]{36}\})'){ $code=$Matches[2] }
+    if($code){
+        $st=Get-YumMsiProductState -ProductCode $code
+        if($null -ne $st -and $st -ne 5){ return 'Windows Installer no longer has this program - only its entry in the list is left.' }
+        return ''
+    }
+    try{
+        $f=[Environment]::ExpandEnvironmentVariables([string](Split-YumCommandLine -Command $UninstallString).File).Trim('"')
+        if($f -and [IO.Path]::IsPathRooted($f) -and $f -notmatch '(?i)\\(msiexec|rundll32|cmd|powershell|wscript|cscript)\.exe$' -and -not [IO.File]::Exists($f)){
+            return 'Its uninstaller is gone - only its entry in the list is left.'
+        }
+    }catch{}
+    return ''
+}
+
 function Get-YumInstalledPrograms {
     # Windows' installed-programs list (the same entries as Settings > Apps), without Windows parts and updates.
     $out=New-Object System.Collections.Generic.List[object]
@@ -68,17 +103,31 @@ function Get-YumInstalledPrograms {
                     $isMsi=([int]($k.GetValue('WindowsInstaller',0)) -eq 1) -and ($sub -match '^\{[0-9A-Fa-f\-]{36}\}$')
                     if([string]::IsNullOrWhiteSpace($un) -and -not $isMsi){continue}
                     $ver=[string]$k.GetValue('DisplayVersion'); $pub=[string]$k.GetValue('Publisher')
-                    $dedupe=('{0}|{1}' -f $name,$ver).ToLowerInvariant(); if($seen.ContainsKey($dedupe)){continue}; $seen[$dedupe]=$true
+                    # 5.18.0: the real key (32-bit entries live under WOW6432Node) - what a backup / removal must use.
+                    $entry=if($r.Hive -eq 'HKLM' -and $r.View -eq 'Registry32'){ 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\'+$sub }else{ '{0}\{1}\{2}' -f $r.Hive,$r.Path,$sub }
+                    $problem=Get-YumUninstallEntryProblem -IsMsi $isMsi -ProductCode $(if($isMsi){$sub}else{''}) -UninstallString $un -Location (([string]$k.GetValue('InstallLocation')).Trim().Trim('"').TrimEnd('\'))
+                    $dedupe=('{0}|{1}' -f $name,$ver).ToLowerInvariant()
+                    if($seen.ContainsKey($dedupe)){
+                        # The same program listed twice (64- and 32-bit key, or all users and this account): show one
+                        # line, prefer the working entry, remember the others (a stale copy stays behind after uninstall).
+                        $first=$out[[int]$seen[$dedupe]]
+                        $first.OtherEntries=@(@($first.OtherEntries)+$entry)
+                        if($first.Broken -and -not $problem){ $first.OtherEntries=@(@($first.OtherEntries | Where-Object { $_ -ne $entry })+$first.EntryPath) } else { continue }
+                    }
                     $kb=$k.GetValue('EstimatedSize'); $mb=if($null -ne $kb){[math]::Round([double]$kb/1024,0)}else{$null}
                     $date=$null; $d=[string]$k.GetValue('InstallDate'); if($d -match '^\d{8}$'){ try{ $date=[datetime]::ParseExact($d,'yyyyMMdd',$null) }catch{} }
                     $loc=([string]$k.GetValue('InstallLocation')).Trim().Trim('"').TrimEnd('\')
                     $icon=([string]$k.GetValue('DisplayIcon')) -replace ',\s*-?\d+$','' -replace '"',''
-                    $adv=Get-YumProgramAdvice -Name $name -Publisher $pub
-                    [void]$out.Add([pscustomobject]@{
+                    $adv=if($problem){ @{Advice='Broken entry';Why=($problem+' "Clean up" removes the entry (backed up first) and anything it left behind.')} }else{ Get-YumProgramAdvice -Name $name -Publisher $pub }
+                    $row=[pscustomobject]@{
                         Kind='Desktop';Name=$name;Publisher=$pub;Version=$ver;SizeMB=$mb;InstallDate=$date;InstallLocation=$loc;DisplayIcon=$icon
                         UninstallString=$un;QuietUninstallString=$quiet;IsMsi=$isMsi;ProductCode=$(if($isMsi){$sub}else{''})
                         Scope=$r.Scope;RegistryPath=('{0}\{1}\{2}' -f $r.Hive,$r.Path,$sub);RegistryView=$r.View;KeyName=$sub
-                        Advice=$adv.Advice;Why=$adv.Why;PackageFullName=''})
+                        EntryPath=$entry;OtherEntries=@();Broken=[bool]$problem
+                        Advice=$adv.Advice;Why=$adv.Why;PackageFullName=''}
+                    if($seen.ContainsKey($dedupe)){ $row.OtherEntries=$first.OtherEntries; $out[[int]$seen[$dedupe]]=$row; continue }
+                    $seen[$dedupe]=$out.Count
+                    [void]$out.Add($row)
                 }catch{} finally{ if($null -ne $k){$k.Dispose()} }
             }
         }catch{} finally{ if($null -ne $key){$key.Dispose()}; if($null -ne $base){$base.Dispose()} }
@@ -142,7 +191,12 @@ function Test-YumProgramStillInstalled {
         $hive=if($parts[0] -eq 'HKLM'){[Microsoft.Win32.RegistryHive]::LocalMachine}else{[Microsoft.Win32.RegistryHive]::CurrentUser}
         $view=if([string]$Program.RegistryView){[Microsoft.Win32.RegistryView][string]$Program.RegistryView}else{[Microsoft.Win32.RegistryView]::Default}
         $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey($hive,$view)
-        try{ $k=$base.OpenSubKey($parts[1]); if($null -eq $k){ return $false }; $k.Dispose(); return $true } finally { $base.Dispose() }
+        try{ $k=$base.OpenSubKey($parts[1]); if($null -eq $k){ return $false }; $k.Dispose() } finally { $base.Dispose() }
+        # 5.18.0: the entry can outlive the program (Windows Installer already removed it): then it is gone.
+        $code=[string]$Program.ProductCode
+        if(-not $code -and [string]$Program.UninstallString -match '(?i)msiexec(\.exe)?["]?\s+/[IX]\s*(\{[0-9A-F\-]{36}\})'){ $code=$Matches[2] }
+        if($code){ $st=Get-YumMsiProductState -ProductCode $code; if($null -ne $st -and $st -ne 5){ return $false } }
+        return $true
     }catch{ return $true }
 }
 
@@ -254,10 +308,48 @@ function Find-YumProgramLeftovers {
     foreach($k in @($keys | Select-Object -Unique)){
         try{ if(Test-Path -LiteralPath ('Registry::'+$k.Replace('HKCU\','HKEY_CURRENT_USER\').Replace('HKLM\','HKEY_LOCAL_MACHINE\'))){ [void]$rows.Add([pscustomobject]@{Type='Registry';Path=$k;Display=$k;SizeMB=0;Ticked=$true;Note='its settings in the registry'}) } }catch{}
     }
-    if([string]$Program.Kind -ne 'Store' -and (Test-YumProgramStillInstalled -Program $Program)){
-        [void]$rows.Add([pscustomobject]@{Type='Registry';Path=[string]$Program.RegistryPath;Display=([string]$Program.RegistryPath+'  (its entry in the installed-programs list)');SizeMB=0;Ticked=$false;Note='still listed as installed - tick only if its uninstaller finished'})
+    # Its entries in the installed-programs list that are still there (5.18.0: also the second copy many installers
+    # write, and entries whose program Windows Installer already removed - those are safe to remove and ticked).
+    if([string]$Program.Kind -ne 'Store'){
+        $gone=(-not (Test-YumProgramStillInstalled -Program $Program)) -or ($Program.PSObject.Properties['Broken'] -and [bool]$Program.Broken)
+        $entries=@(@($(if($Program.PSObject.Properties['EntryPath'] -and $Program.EntryPath){[string]$Program.EntryPath}else{[string]$Program.RegistryPath}))+@($(if($Program.PSObject.Properties['OtherEntries']){$Program.OtherEntries}else{@()})) | Where-Object { $_ } | Select-Object -Unique)
+        foreach($e in $entries){
+            try{
+                if(-not (Test-Path -LiteralPath ('Registry::'+$e.Replace('HKCU\','HKEY_CURRENT_USER\').Replace('HKLM\','HKEY_LOCAL_MACHINE\')))){ continue }
+                [void]$rows.Add([pscustomobject]@{Type='Registry';Path=$e;Display=($e+'  (its entry in the installed-programs list)');SizeMB=0;Ticked=$gone
+                    Note=$(if($gone){'its entry in the installed-programs list - the program itself is gone'}else{'still listed as installed - tick only if its uninstaller finished'})})
+            }catch{}
+        }
     }
     return $rows.ToArray()
+}
+
+function New-YumRestorePoint {
+    # 5.18.0 (like Revo Uninstaller): a Windows restore point before an uninstall, so a bad uninstaller can be undone
+    # with System Restore. Needs administrator and System Restore turned on; Windows makes at most one per 24 hours
+    # by default (then the newest one stays the safety net). Returns a sentence for the user.
+    param([string]$Description)
+    if(-not (Test-YumIsElevated)){ return 'No restore point (needs administrator).' }
+    try{
+        $before=@(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count
+        Checkpoint-Computer -Description $Description -RestorePointType APPLICATION_UNINSTALL -ErrorAction Stop -WarningAction SilentlyContinue
+        $after=@(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count
+        if($after -gt $before){ return 'Restore point made first.' }
+        return 'Windows skipped the restore point (it makes at most one a day) - the latest one is the safety net.'
+    }catch{
+        if($_.Exception.Message -match '(?i)disabled|service|turned off'){ return 'No restore point: System Restore is off on this PC.' }
+        return ('No restore point: {0}' -f $_.Exception.Message)
+    }
+}
+
+function Add-YumUninstallHistory {
+    # 5.18.0 (like Revo's uninstall history): one line per uninstall and clean-up, in uninstall-history.txt.
+    param([string]$Name,[string]$Version,[string]$What)
+    try{
+        $f=Join-Path $script:Yum.ConfigDirectory 'uninstall-history.txt'
+        if(-not [IO.File]::Exists($f)){ [IO.File]::WriteAllLines($f,[string[]]@('YUMRAM uninstall history (newest last)','')) }
+        [IO.File]::AppendAllLines($f,[string[]]@(("{0}`t{1}{2}`t{3}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm'),$Name,$(if($Version){' '+$Version}else{''}),$What)))
+    }catch{}
 }
 
 function Get-YumUninstallBackupDirectory {
@@ -298,5 +390,6 @@ function Remove-YumProgramLeftovers {
         [IO.File]::WriteAllLines($log,[string[]]$lines)
     }catch{}
     Write-YumLog ('Uninstall: leftovers of {0}: {1} removed, {2} skipped.' -f $Program.Name,@($done | Where-Object Removed).Count,@($done | Where-Object { -not $_.Removed }).Count)
+    Add-YumUninstallHistory -Name ([string]$Program.Name) -Version ([string]$Program.Version) -What ('{0} leftovers removed ({1} kept)' -f @($done | Where-Object Removed).Count,@($done | Where-Object { -not $_.Removed }).Count)
     return $done.ToArray()
 }

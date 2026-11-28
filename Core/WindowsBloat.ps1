@@ -64,6 +64,36 @@ $script:YumBloatApps=@(
     @{Id='*Duolingo*';Name='Duolingo';Suggest='Your call';Why='Promoted app.'}
     @{Id='*AmazonPrimeVideo*';Name='Prime Video';Suggest='Your call';Why='Promoted app.'}
     @{Id='*king.com*';Name='King games';Suggest='Remove';Why='Promoted game installed by Windows.'}
+    # 5.18.0 research (Win11Debloat app list, WinUtil): more preinstalled and promoted apps. Paint (Microsoft.Paint),
+    # Media Player, Photos, Camera and the codecs stay on the never-remove list.
+    @{Id='Microsoft.BingSearch';Name='Bing Search';Suggest='Remove';Why='Bing app Windows 11 added in 2024; Start search and your browser work without it.'}
+    @{Id='Microsoft.BingTranslator';Name='Translator';Suggest='Your call';Why='Bing translation app.'}
+    @{Id='Microsoft.MSPaint';Name='Paint 3D';Suggest='Remove';Why='Paint 3D (retired by Microsoft). The normal Paint app is a different app and is kept.'}
+    @{Id='Microsoft.Microsoft3DViewer';Name='3D Viewer';Suggest='Remove';Why='Views 3D models (retired by Microsoft).'}
+    @{Id='Microsoft.Print3D';Name='Print 3D';Suggest='Remove';Why='3D printing app (retired by Microsoft).'}
+    @{Id='Microsoft.Office.OneNote';Name='OneNote for Windows 10';Suggest='Remove';Why='The old OneNote app Microsoft retired. The OneNote in Microsoft 365 is a separate program and is not touched.'}
+    @{Id='Microsoft.Messaging';Name='Messaging';Suggest='Remove';Why='Old SMS app (retired).'}
+    @{Id='Microsoft.OneConnect';Name='Mobile Plans';Suggest='Remove';Why='Sells mobile data plans; only for PCs with a SIM card.'}
+    @{Id='Microsoft.Wallet';Name='Microsoft Pay / Wallet';Suggest='Remove';Why='Old payment app (retired).'}
+    @{Id='Microsoft.Whiteboard';Name='Whiteboard';Suggest='Your call';Why='Drawing board for meetings and touch screens.'}
+    @{Id='Microsoft.WindowsAlarms';Name='Clock';Suggest='Your call';Why='Alarms, timers and focus sessions. Keep it if you use alarms.'}
+    @{Id='Microsoft.Windows.Ai.Copilot.Provider';Name='Copilot provider';Suggest='Your call';Why='Part of Copilot. Remove it together with the Copilot app if you do not use Copilot.'}
+    @{Id='MicrosoftWindows.CrossDevice';Name='Cross Device Experience Host';Suggest='Your call';Why='Links an Android phone to File Explorer and Start. Keep it if you use Phone Link.'}
+    @{Id='Microsoft.MicrosoftPCManager';Name='Microsoft PC Manager';Suggest='Your call';Why='Microsoft''s own cleaner - YUMRAM does the same jobs.'}
+    @{Id='*AdobePhotoshopExpress*';Name='Photoshop Express';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*SpotifyAB.SpotifyMusic*';Name='Spotify';Suggest='Your call';Why='Promoted app. Keep it if you listen to Spotify in it.'}
+    @{Id='*Netflix*';Name='Netflix';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*Hulu*';Name='Hulu';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*PandoraMedia*';Name='Pandora';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*Shazam*';Name='Shazam';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*Flipboard*';Name='Flipboard';Suggest='Remove';Why='Promoted news app.'}
+    @{Id='*Asphalt*';Name='Asphalt (game)';Suggest='Remove';Why='Promoted game installed by Windows.'}
+    @{Id='*RoyalRevolt*';Name='Royal Revolt (game)';Suggest='Remove';Why='Promoted game installed by Windows.'}
+    @{Id='*HiddenCity*';Name='Hidden City (game)';Suggest='Remove';Why='Promoted game installed by Windows.'}
+    @{Id='*FarmVille*';Name='FarmVille (game)';Suggest='Remove';Why='Promoted game installed by Windows.'}
+    @{Id='*SlingTV*';Name='Sling TV';Suggest='Your call';Why='Promoted app.'}
+    @{Id='*ACGMediaPlayer*';Name='ACG Media Player';Suggest='Remove';Why='Promoted app installed by Windows.'}
+    @{Id='*ActiproSoftware*';Name='Actipro promo app';Suggest='Remove';Why='Promoted app installed by Windows.'}
 )
 
 # Settings. Scope 'User' = HKCU, no administrator. 'Machine' = HKLM policy, needs administrator.
@@ -105,6 +135,41 @@ $script:YumBloatTweaks=@(
         @{Path='SOFTWARE\Policies\Microsoft\Dsh';Name='AllowNewsAndInterests';Value=0})}
     @{Id='Telemetry';Name='Send only required diagnostic data';Scope='Machine';Suggest='Your call';When='From now on';Why='Limits diagnostic data sent to Microsoft to the "required" level (a Windows policy, needs administrator). Settings may then say "some settings are managed by your organization" - that is this policy.';Values=@(
         @{Path='SOFTWARE\Policies\Microsoft\Windows\DataCollection';Name='AllowTelemetry';Value=1})}
+    # 5.18.0 research (WinUtil essential tweaks, O&O ShutUp10++ "recommended", Microsoft's documented policies).
+    # YUMRAM writes and undoes every value itself (exact originals saved first) - no Windows tool does it.
+    @{Id='AccountNags';Name='Microsoft account nags in Start';Scope='User';Suggest='Recommended';When='Next time you open Start';Why='Stops the "back up your PC" / "finish setting up your account" notices on your picture in Start.';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';Name='Start_AccountNotifications';Value=0})}
+    @{Id='FeedbackPrompts';Name='Windows asking for feedback';Scope='User';Suggest='Recommended';When='From now on';Why='Stops the "How likely are you to recommend Windows?" pop-ups.';Values=@(
+        @{Path='Software\Microsoft\Siuf\Rules';Name='NumberOfSIUFInPeriod';Value=0}
+        @{Path='Software\Microsoft\Siuf\Rules';Name='PeriodInNanoSeconds';Value=0})}
+    @{Id='SuggestedActions';Name='Suggested actions when you copy text';Scope='User';Suggest='Recommended';When='From now on';Why='Stops the pop-up that offers to call or add a calendar event when you copy a phone number or date.';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\SmartActionPlatform\SmartClipboard';Name='Disabled';Value=1})}
+    @{Id='GameDvr';Name='Background game recording (Game DVR)';Scope='User';Suggest='Your call';When='Next game you start';Why='Stops Xbox Game Bar from recording the last minutes of every game in the background (it costs CPU / GPU and can cause stutter). Game Bar itself still opens with Win+G.';Values=@(
+        @{Path='System\GameConfigStore';Name='GameDVR_Enabled';Value=0}
+        @{Path='Software\Microsoft\Windows\CurrentVersion\GameDVR';Name='AppCaptureEnabled';Value=0})}
+    @{Id='StartRecent';Name='Recent files in Start and jump lists';Scope='User';Suggest='Your call';When='Next time you open Start';Why='Start and the taskbar stop listing the files you opened recently (privacy on a shared PC).';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';Name='Start_TrackDocs';Value=0})}
+    @{Id='ExplorerRecent';Name='Recent and Office.com files in File Explorer Home';Scope='User';Suggest='Your call';When='Next time File Explorer opens';Why='File Explorer''s Home stops showing your recent files, frequent folders and files from Office.com / OneDrive.';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer';Name='ShowRecent';Value=0}
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer';Name='ShowFrequent';Value=0}
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer';Name='ShowCloudFilesInQuickAccess';Value=0})}
+    @{Id='SpotlightIcon';Name='"Learn about this picture" desktop icon';Scope='User';Suggest='Recommended';When='After the desktop refreshes (sign out and back in)';Why='Hides the Spotlight icon Windows puts on the desktop with a Bing link.';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel';Name='{2cc5ca98-6485-489a-920e-b3e88a6ccce3}';Value=1})}
+    @{Id='TaskViewButton';Name='Task View button on the taskbar';Scope='User';Suggest='Your call';When='Right away (or after Explorer restarts)';Why='Removes the Task View button. Win+Tab still opens it.';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';Name='ShowTaskViewButton';Value=0})}
+    @{Id='SearchBox';Name='Big search box on the taskbar';Scope='User';Suggest='Your call';When='Right away (or after Explorer restarts)';Why='Shows a small search icon instead of the wide box (more room for your apps; the box shows Bing "highlights").';Values=@(
+        @{Path='Software\Microsoft\Windows\CurrentVersion\Search';Name='SearchboxTaskbarMode';Value=1})}
+    @{Id='ActivityHistory';Name='Activity history';Scope='Machine';Suggest='Recommended';When='From now on';Why='Windows stops keeping (and uploading) a timeline of the apps, files and sites you used (a Windows policy, needs administrator).';Values=@(
+        @{Path='SOFTWARE\Policies\Microsoft\Windows\System';Name='PublishUserActivities';Value=0}
+        @{Path='SOFTWARE\Policies\Microsoft\Windows\System';Name='UploadUserActivities';Value=0})}
+    @{Id='EdgeExtras';Name='Edge running in the background, sidebar and shopping';Scope='Machine';Suggest='Your call';When='Next time Edge starts';Why='Edge stops pre-loading at sign-in (startup boost) and running after you close it, and hides the Copilot sidebar, shopping pop-ups and "recommendations". Edge itself is not touched. Edge will then say "managed by your organization" - that is these policies (needs administrator).';Values=@(
+        @{Path='SOFTWARE\Policies\Microsoft\Edge';Name='StartupBoostEnabled';Value=0}
+        @{Path='SOFTWARE\Policies\Microsoft\Edge';Name='BackgroundModeEnabled';Value=0}
+        @{Path='SOFTWARE\Policies\Microsoft\Edge';Name='HubsSidebarEnabled';Value=0}
+        @{Path='SOFTWARE\Policies\Microsoft\Edge';Name='EdgeShoppingAssistantEnabled';Value=0}
+        @{Path='SOFTWARE\Policies\Microsoft\Edge';Name='ShowRecommendationsEnabled';Value=0})}
+    @{Id='ChromeBackground';Name='Chrome running after you close it';Scope='Machine';Suggest='Your call';When='Next time Chrome starts';Why='Chrome stops staying in memory after its last window closes. Chrome will then say "managed by your organization" - that is this policy (needs administrator).';Values=@(
+        @{Path='SOFTWARE\Policies\Google\Chrome';Name='BackgroundModeEnabled';Value=0})}
 )
 
 function Get-YumBloatUndoPath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'windows-bloat-undo.json') }

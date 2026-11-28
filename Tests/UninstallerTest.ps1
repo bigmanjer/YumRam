@@ -88,6 +88,39 @@ try{
     foreach($d in $inst,$data,$other,$tmp){ Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $menu -Force -ErrorAction SilentlyContinue
 }
+# 3. 5.18.0: broken entries (the program is gone, only its entry is left - user report: an uninstalled program stayed
+#    in the list). One whose uninstaller file is missing, one Windows Installer no longer knows. Both in this account.
+$tag2=[guid]::NewGuid().ToString('N').Substring(0,8)
+$k1="HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YumBrokenProbe$tag2"
+$code='{'+[guid]::NewGuid().ToString().ToUpperInvariant()+'}'
+$k2="HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$code"
+$tmp2=Join-Path $env:TEMP ('yum-unin2-'+$tag2); New-Item -ItemType Directory $tmp2 | Out-Null
+$oldDir=$script:Yum.ConfigDirectory; $script:Yum.ConfigDirectory=$tmp2
+try{
+    New-Item -Path $k1 -Force | Out-Null
+    foreach($kv in @(@('DisplayName',"YUM Broken Probe $tag2"),@('Publisher','YumTest Labs'),@('UninstallString',"""C:\YumNowhere$tag2\unins000.exe"" /S"))){ New-ItemProperty -Path $k1 -Name $kv[0] -Value $kv[1] -Force | Out-Null }
+    New-Item -Path $k2 -Force | Out-Null
+    foreach($kv in @(@('DisplayName',"YUM Broken MSI Probe $tag2"),@('UninstallString',"MsiExec.exe /X$code"))){ New-ItemProperty -Path $k2 -Name $kv[0] -Value $kv[1] -Force | Out-Null }
+    New-ItemProperty -Path $k2 -Name 'WindowsInstaller' -Value 1 -PropertyType DWord -Force | Out-Null
+    $list=@(Get-YumInstalledPrograms)
+    $b1=$list | Where-Object { $_.KeyName -eq "YumBrokenProbe$tag2" } | Select-Object -First 1
+    $b2=$list | Where-Object { $_.KeyName -eq $code } | Select-Object -First 1
+    Assert-That ($null -ne $b1 -and $b1.Broken -and $b1.Advice -eq 'Broken entry') 'An entry whose uninstaller file is gone is shown as a broken entry.'
+    Assert-That ($null -ne $b2 -and $b2.Broken -and -not (Test-YumProgramStillInstalled -Program $b2)) 'An entry Windows Installer no longer knows is broken and counts as not installed.'
+    Assert-That (@($list | Where-Object { $_.Broken -and $_.Name -notlike "YUM Broken*" -and [string]$_.InstallLocation -and [IO.Directory]::Exists([string]$_.InstallLocation) -and @([IO.Directory]::EnumerateFileSystemEntries([string]$_.InstallLocation) | Select-Object -First 1).Count }).Count -eq 0) 'A program whose install folder still has files is never called broken.'
+    foreach($b in $b1,$b2){
+        $rows=@(Find-YumProgramLeftovers -Program $b -OtherPrograms $list)
+        $entry=$rows | Where-Object { $_.Type -eq 'Registry' -and $_.Path -like '*\Uninstall\*' } | Select-Object -First 1
+        Assert-That ($null -ne $entry -and $entry.Ticked) ('Clean up offers its stale entry, ticked: {0}' -f $b.Name)
+        $done=@(Remove-YumProgramLeftovers -Program $b -Items @($entry))
+        Assert-That ($done[0].Removed -and [string]$done[0].Result -match '\.reg') ('The stale entry is backed up to a .reg file, then removed: {0}' -f $done[0].Result)
+    }
+    Assert-That (-not (Test-Path $k1) -and -not (Test-Path $k2)) 'Both broken entries are gone from the list.'
+} finally {
+    $script:Yum.ConfigDirectory=$oldDir
+    foreach($k in $k1,$k2){ Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
+}
 $ux=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Uninstaller.xaml')); $mx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\MainWindow.xaml'))
 Assert-That ($mx -match 'x:Name="Uninstaller"' -and $ux -match 'x:Name="RemoveLeftovers"') 'Sidebar button and leftovers panel exist.'
 Write-Host ('UninstallerTest passed. {0} programs listed in {1} ms; fake program uninstalled, leftovers found, removed and restorable.' -f $all.Count,$ms)

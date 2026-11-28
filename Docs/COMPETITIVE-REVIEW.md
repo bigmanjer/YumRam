@@ -1,4 +1,4 @@
-# Competitive review (YUMRAM 5.17.0, November 2026)
+# Competitive review (YUMRAM 5.18.0, November 2026)
 
 How YUMRAM compares with the tools people use for the same jobs, what it does better, what it still lacks, and what
 was fixed because of this review. Earlier version of this review: 5.4 (its roadmap items are marked below).
@@ -53,6 +53,23 @@ was fixed because of this review. Earlier version of this review: 5.4 (its roadm
 4. Command-line switches - open.
 5. ProBalance-style CPU care - **done** (CPU care, with self-check and undo).
 6. Code signing / WinGet - open (owner decision).
+
+## Added in 5.18.0
+
+| Area | Compared with | What YUMRAM does now |
+|---|---|---|
+| Security status | Windows Security, Norton/IObit "security scans" | Any antivirus and VPN; firewall, UAC, Secure Boot, encryption, RDP, SMBv1, updates; honest "your call" for memory integrity (blocks undervolting) |
+| Malware hiding places | Sysinternals Autoruns, FRST | Own threat check of Run keys, Startup folders, tasks, services, WMI triggers, hosts, proxy, forced extensions - reports only |
+| Software updater | Patch My PC, IObit Software Updater | Lists winget updates, updates on request |
+| Second opinion | Emsisoft Emergency Kit, ESET Online Scanner | Optional ClamAV scan (open source; ~60% detection per Splunk 2022 - labelled as a second opinion) |
+| Broken / orphaned programs | BCUninstaller (orphans), Geek (forced removal) | "Broken entry" detection via Windows Installer state and missing uninstallers; clean-up with .reg backup |
+| Safety net | Revo (restore point before uninstall, history) | Restore point as administrator; uninstall history |
+| Cleaning without Windows tools | BleachBit (own cleaners) | Recycle Bin, Delivery Optimization and Windows.old cleaned by YUMRAM's own code; DISM / cleanmgr removed |
+| Debloat coverage | Win11Debloat, WinUtil, O&O ShutUp10++ | 74 apps, 24 settings with exact undo |
+
+Not planned (and why): a real-time antivirus engine (needs a kernel driver and daily signatures - recommend
+Bitdefender Free or keep the built-in one), a VPN service (needs servers - recommend Proton VPN / Mullvad),
+cleaning WinSxS / the driver store by deleting files (breaks Windows Update and drivers).
 
 ## Added in 5.17.0
 

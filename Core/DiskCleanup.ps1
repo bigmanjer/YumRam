@@ -183,16 +183,92 @@ function Get-YumDiskJunkCategories {
         [pscustomobject]@{Key='Logs';Name='Old Windows log files';Advice='Clean';Admin=$true;Auto=$true;MinAgeHours=720;Patterns=@('*.log','*.cab','*.etl')
             Roots=@((Join-Path $win 'Logs\CBS'),(Join-Path $win 'Logs\DISM'),(Join-Path $win 'Logs\MoSetup'),(Join-Path $win 'Panther\UnattendGC'))
             Why='Logs Windows writes while installing updates and features.';Effect='Nothing you will notice. Only logs older than 30 days.'}
-        [pscustomobject]@{Key='WinComponents';Name='Windows Update clean-up (Windows'' own tool)';Advice='Clean';Admin=$true;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@();Special='Dism'
-            Why='Old versions of Windows components that newer updates replaced (the WinSxS store). Uses Microsoft''s own command (DISM StartComponentCleanup) - never deleting system files by hand.';Effect='Nothing you will notice; installed updates can still be uninstalled (YUMRAM does not use /ResetBase). Takes a few minutes; Windows works out the size while cleaning.'}
-        [pscustomobject]@{Key='OldDrivers';Name='Old driver packages (Windows'' own Disk Cleanup)';Advice='YourCall';Admin=$true;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@();Special='Cleanmgr';Handlers=@('Device Driver Packages')
-            Why='Older driver versions Windows keeps after installing newer ones.';Effect='Your call: you can no longer roll a device back to its previous driver in Device Manager. Windows'' own Disk Cleanup does the work.'}
-        [pscustomobject]@{Key='PreviousWindows';Name='Previous Windows installation (Windows.old)';Advice='YourCall';Admin=$true;Auto=$false;MinAgeHours=0;Patterns=@();Special='Cleanmgr';Handlers=@('Previous Installations','Upgrade Discarded Files','Windows Upgrade Log Files')
+        # 5.18.0 (owner: no cleaning by Windows' own tools): Windows' component-store and driver-store clean-up categories
+        # are gone - the component store (WinSxS) and the driver store must never be cleaned by deleting files (that
+        # breaks Windows Update and drivers), so YUMRAM leaves them alone instead of handing them to Windows.
+        [pscustomobject]@{Key='PreviousWindows';Name='Previous Windows installation (Windows.old)';Advice='YourCall';Admin=$true;Auto=$false;MinAgeHours=0;Patterns=@();Owned=$true
             Roots=@((Join-Path $env:SystemDrive 'Windows.old'),(Join-Path $env:SystemDrive '$Windows.~BT'),(Join-Path $env:SystemDrive '$Windows.~WS'))
-            Why='The copy of your old Windows kept after a big Windows upgrade, so you can go back.';Effect='Your call: you can no longer go back to the previous Windows version (Windows removes it by itself after about 10 days). Windows'' own Disk Cleanup does the work.'}
-        [pscustomobject]@{Key='Recycle';Name='Recycle Bin';Advice='YourCall';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@()
-            Why='Files you deleted. They stay in the Recycle Bin until it is emptied.';Effect='Your call: emptying it is permanent - check there is nothing you still want first.'}
+            Why='The copy of your old Windows kept after a big Windows upgrade, so you can go back, and the upgrade''s leftover download folders.';Effect='Your call: you can no longer go back to the previous Windows version. YUMRAM removes the folders itself (it takes ownership of the files Windows locked; links inside are never followed).'}
+        [pscustomobject]@{Key='Recycle';Name='Recycle Bin';Advice='YourCall';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@(Get-YumRecycleBinFolders)
+            Why='Files you deleted. They stay in the Recycle Bin until it is emptied.';Effect='Your call: emptying it is permanent - check there is nothing you still want first. YUMRAM empties your own Recycle Bin on every drive itself; other accounts'' are not touched.'}
     )
+}
+
+function Initialize-YumOwnedDeleteType {
+    # 5.18.0 (owner: "I don't want any functions to rely on Windows"): YUMRAM removes Windows.old and the upgrade
+    # leftovers itself instead of Windows' Disk Cleanup. Those files belong to TrustedInstaller, so as administrator it
+    # takes ownership of a file or folder only when deleting it fails, gives Administrators full control and deletes
+    # it. Links (junctions) inside are removed as links - never followed - so it can never leave the folder.
+    if('YumOwnedDelete' -as [type]){return}
+    Add-YumCompiledType -TypeName 'YumOwnedDelete' -Source @'
+using System; using System.IO; using System.Collections.Generic; using System.Runtime.InteropServices;
+using System.Security.AccessControl; using System.Security.Principal;
+public static class YumOwnedDelete {
+    [DllImport("ntdll.dll")] static extern int RtlAdjustPrivilege(int privilege, bool enable, bool currentThread, out bool wasEnabled);
+    public sealed class Result { public long Freed; public long Deleted; public long Skipped; public List<string> DeletedPaths = new List<string>(); }
+    static bool privileges;
+    static void EnablePrivileges() { if (privileges) return; bool w; RtlAdjustPrivilege(9, true, false, out w); RtlAdjustPrivilege(17, true, false, out w); RtlAdjustPrivilege(18, true, false, out w); privileges = true; }
+    static readonly SecurityIdentifier Admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+    static void Unlock(FileSystemInfo item) {
+        EnablePrivileges();
+        try {
+            var d = item as DirectoryInfo;
+            if (d != null) {
+                var o = new DirectorySecurity(); o.SetOwner(Admins); d.SetAccessControl(o);
+                var s = d.GetAccessControl(); s.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow)); d.SetAccessControl(s);
+            } else {
+                var f = (FileInfo)item;
+                var o = new FileSecurity(); o.SetOwner(Admins); f.SetAccessControl(o);
+                var s = f.GetAccessControl(); s.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, AccessControlType.Allow)); f.SetAccessControl(s);
+            }
+        } catch { }
+        try { item.Attributes = FileAttributes.Normal; } catch { }
+    }
+    static FileSystemInfo[] List(DirectoryInfo d) {
+        try { return d.GetFileSystemInfos(); } catch (UnauthorizedAccessException) { Unlock(d); try { return d.GetFileSystemInfos(); } catch { return null; } } catch { return null; }
+    }
+    public static Result Delete(string root, bool deleteRoot) {
+        var r = new Result();
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return r;
+        var top = new DirectoryInfo(root);
+        if ((top.Attributes & FileAttributes.ReparsePoint) != 0) return r;
+        var stack = new Stack<DirectoryInfo>(); stack.Push(top);
+        var dirs = new List<DirectoryInfo>();
+        while (stack.Count > 0) {
+            var d = stack.Pop(); dirs.Add(d);
+            var items = List(d); if (items == null) { r.Skipped++; continue; }
+            foreach (var it in items) {
+                if ((it.Attributes & FileAttributes.ReparsePoint) != 0) {
+                    // A junction or link: remove the link itself, never what it points to.
+                    try { if (it is DirectoryInfo) Directory.Delete(it.FullName, false); else it.Delete(); } catch { r.Skipped++; }
+                    continue;
+                }
+                var sub = it as DirectoryInfo; if (sub != null) { stack.Push(sub); continue; }
+                var f = (FileInfo)it; long len = 0; try { len = f.Length; } catch { }
+                bool ok = false;
+                try { if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes = FileAttributes.Normal; f.Delete(); ok = true; }
+                catch (UnauthorizedAccessException) { Unlock(f); try { f.Delete(); ok = true; } catch { } }
+                catch { }
+                if (ok) { r.Deleted++; r.Freed += len; if (r.DeletedPaths.Count < 50000) r.DeletedPaths.Add(f.FullName + "\t" + len); } else r.Skipped++;
+            }
+        }
+        dirs.Reverse();
+        foreach (var d in dirs) {
+            if (!deleteRoot && string.Equals(d.FullName.TrimEnd('\\'), top.FullName.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+            try { d.Attributes = FileAttributes.Directory; d.Delete(false); } catch (UnauthorizedAccessException) { Unlock(d); try { d.Delete(false); } catch { } } catch { }
+        }
+        return r;
+    }
+}
+'@
+}
+
+function Get-YumRecycleBinFolders {
+    # 5.18.0: YUMRAM empties the Recycle Bin itself - your own folder in each drive's $Recycle.Bin (named after your
+    # account's security ID). Other accounts' deleted files are never touched.
+    $sid=''; try{ $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value }catch{}
+    if(-not $sid){ return @() }
+    @([IO.DriveInfo]::GetDrives() | Where-Object { try{ $_.IsReady -and $_.DriveType -in 'Fixed','Removable' }catch{$false} } | ForEach-Object { Join-Path $_.RootDirectory.FullName ('$Recycle.Bin\'+$sid) } | Where-Object { [IO.Directory]::Exists($_) })
 }
 
 function Get-YumOpenCacheApps {
@@ -208,33 +284,14 @@ function Get-YumOpenCacheApps {
     return @($names | Select-Object -Unique)
 }
 
-function Invoke-YumWindowsDiskCleanup {
-    # Runs Windows' own Disk Cleanup (cleanmgr) for exactly these handlers, the documented automation way:
-    # StateFlags on the chosen handlers + cleanmgr /sagerun, then the flags are removed again. Needs administrator.
-    param([string[]]$Handlers)
-    $base='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
-    $slot='StateFlags0777'; $set=@()
-    try{
-        foreach($h in $Handlers){ $k=Join-Path $base $h; if(Test-Path -LiteralPath $k){ Set-ItemProperty -LiteralPath $k -Name $slot -Value 2 -Type DWord; $set+=$k } }
-        if($set.Count -eq 0){ return 'Windows has nothing of this kind on this PC.' }
-        $p=Start-Process -FilePath (Join-Path $env:windir 'System32\cleanmgr.exe') -ArgumentList '/sagerun:777' -WindowStyle Hidden -PassThru
-        if(-not $p.WaitForExit(1800000)){ return 'Windows'' Disk Cleanup is still running in the background.' }
-        return ''
-    } finally { foreach($k in $set){ try{ Remove-ItemProperty -LiteralPath $k -Name $slot -ErrorAction SilentlyContinue }catch{} } }
-}
-
-function Get-YumRecycleBinSize {
-    try{ $sh=New-Object -ComObject Shell.Application; $rb=$sh.Namespace(10); $b=0L; $n=0; foreach($i in @($rb.Items())){ try{ $b+=[long]$i.Size; $n++ }catch{} }; return [pscustomobject]@{Bytes=$b;Files=$n} }catch{ return [pscustomobject]@{Bytes=0L;Files=0} }
-}
-
 function Measure-YumDiskJunk {
     # Read-only: how much each category holds right now (what a click would remove).
     Initialize-YumDiskWalkType
     $admin=$false; try{ $admin=Test-YumIsElevated }catch{}
     foreach($c in Get-YumDiskJunkCategories){
         $bytes=0L;$files=0L
-        if($c.Key -eq 'Recycle'){ $rb=Get-YumRecycleBinSize; $bytes=[long]$rb.Bytes; $files=[long]$rb.Files }
-        else { foreach($r in @($c.Roots)){ if(-not $r){continue}; $w=[YumDiskWalk]::WalkEx([string]$r,[string[]]@($c.Patterns),[double]$c.MinAgeHours,$false,(Get-YumCatList $c 'SkipExt'),(Get-YumCatList $c 'SkipDirs')); $bytes+=$w.Bytes; $files+=$w.Files } }
+        # 5.18.0: every category is measured by YUMRAM's own walker (the Recycle Bin too - its folders on each drive).
+        foreach($r in @($c.Roots)){ if(-not $r){continue}; $w=[YumDiskWalk]::WalkEx([string]$r,[string[]]@($c.Patterns),[double]$c.MinAgeHours,$false,(Get-YumCatList $c 'SkipExt'),(Get-YumCatList $c 'SkipDirs')); $bytes+=$w.Bytes; $files+=$w.Files }
         $locked=([bool]$c.Admin -and -not $admin)
         $special=if($c.PSObject.Properties['Special']){[string]$c.Special}else{''}
         $windowsSizes=($special -and @($c.Roots).Count -eq 0)   # Windows works the size out itself while cleaning
@@ -242,11 +299,6 @@ function Measure-YumDiskJunk {
             SizeText=$(if($windowsSizes){'Windows checks'}else{Format-YumBytes $bytes});Selected=($c.Advice -eq 'Clean' -and -not $locked -and $bytes -gt 0 -and -not $special)
             SubTitle=$(if($locked){'needs YUMRAM to run as administrator'}elseif($windowsSizes){'Windows'' own tool works out the size while cleaning (a few minutes)'}elseif($files -gt 0){('{0:N0} files' -f $files)}else{'nothing to clean'})}
     }
-}
-
-function Get-YumStorageSenseOn {
-    # 5.15.5: is Windows' own Storage Sense turned on? (HKCU ...\StorageSense\Parameters\StoragePolicy, value "01").
-    try{ return ([int](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy' -Name '01' -ErrorAction Stop).'01' -eq 1) }catch{ return $false }
 }
 
 function Get-YumCatList {
@@ -284,26 +336,17 @@ function Invoke-YumDiskCleanup {
     $cats=@(Get-YumDiskJunkCategories | Where-Object { $Keys -contains $_.Key })
     if($null -ne $Progress){ $Progress.Total=$cats.Count; $Progress.Done=0; $Progress.Freed=0L; $Progress.Finished=$false }
     $out=foreach($c in $cats){
-        if($null -ne $Progress){ $Progress.Current=[string]$c.Name; $Progress.Slow=[bool]($c.PSObject.Properties['Special'] -and [string]$c.Special -in @('Dism','Cleanmgr')) }
+        if($null -ne $Progress){ $Progress.Current=[string]$c.Name; $Progress.Slow=[bool]($c.PSObject.Properties['Owned'] -and [bool]$c.Owned) }
         if([bool]$c.Admin -and -not $admin){ if($null -ne $Progress){ $Progress.Done=[int]$Progress.Done+1 }; [pscustomobject]@{Key=$c.Key;Name=$c.Name;Freed=0L;Deleted=0L;Skipped=0L;Note='needs administrator'}; continue }
         $freed=0L;$del=0L;$skip=0L;$note=''
         try{
-            $special=if($c.PSObject.Properties['Special']){[string]$c.Special}else{''}
-            if($special -in @('Dism','Cleanmgr')){
-                # Windows' own tools; what they freed = the Windows drive's free space before vs after.
-                $d0=[long](New-Object IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace
-                if($special -eq 'Dism'){
-                    $p=Start-Process -FilePath (Join-Path $env:windir 'System32\Dism.exe') -ArgumentList '/Online','/Cleanup-Image','/StartComponentCleanup','/Quiet' -WindowStyle Hidden -PassThru -Wait
-                    if($p.ExitCode -ne 0){ $note=('Windows'' tool ended with code {0}' -f $p.ExitCode) }
-                } else { $note=Invoke-YumWindowsDiskCleanup -Handlers @($c.Handlers) }
-                $freed=[math]::Max(0L,[long](New-Object IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace-$d0)
+            # 5.18.0 (owner: "I want the program to do it, not Windows"): no Windows tools any more - every category
+            # (Recycle Bin and Delivery Optimization included) is cleaned by YUMRAM's own code.
+            if($c.PSObject.Properties['Owned'] -and [bool]$c.Owned){
+                # Windows.old and upgrade leftovers: removed by YUMRAM, taking ownership where Windows locked them.
+                Initialize-YumOwnedDeleteType
+                foreach($r in @($c.Roots)){ if(-not $r -or -not [IO.Directory]::Exists([string]$r)){continue}; $w=[YumOwnedDelete]::Delete([string]$r,$true); $freed+=$w.Freed; $del+=$w.Deleted; $skip+=$w.Skipped; foreach($dp in $w.DeletedPaths){ [void]$deletedList.Add(('{0}	{1}' -f $c.Name,$dp)) } }
             }
-            elseif($c.Key -eq 'Recycle'){ $rb=Get-YumRecycleBinSize; Clear-RecycleBin -Force -ErrorAction Stop; $freed=[long]$rb.Bytes; $del=[long]$rb.Files }
-            elseif($c.Key -eq 'Delivery' -and (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue)){
-                $before=0L; foreach($r in @($c.Roots)){ $before+=([YumDiskWalk]::Walk([string]$r,[string[]]@(),0,$false)).Bytes }
-                Delete-DeliveryOptimizationCache -Force -ErrorAction Stop
-                $after=0L; foreach($r in @($c.Roots)){ $after+=([YumDiskWalk]::Walk([string]$r,[string[]]@(),0,$false)).Bytes }
-                $freed=[math]::Max(0L,$before-$after) }
             else { foreach($r in @($c.Roots)){ if(-not $r){continue}; $w=[YumDiskWalk]::WalkEx([string]$r,[string[]]@($c.Patterns),[double]$c.MinAgeHours,$true,(Get-YumCatList $c 'SkipExt'),(Get-YumCatList $c 'SkipDirs')); $freed+=$w.Freed; $del+=$w.Deleted; $skip+=$w.Skipped; foreach($dp in $w.DeletedPaths){ [void]$deletedList.Add(('{0}	{1}' -f $c.Name,$dp)) } } }
         }catch{ $note=$_.Exception.Message }
         if($null -ne $Progress){ $Progress.Done=[int]$Progress.Done+1; $Progress.Freed=[long]$Progress.Freed+$freed }

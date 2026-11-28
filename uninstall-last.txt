@@ -1,0 +1,5 @@
+YUMRAM - leftovers of IObit Uninstaller 15 removed 2026-11-28 13:12
+Folders and shortcuts are in the Recycle Bin; registry backups can be double-clicked to restore.
+
+Folder	C:\ProgramData\IObit\IObit Uninstaller	moved to the Recycle Bin
+Folder	C:\Users\BIGMANJER\AppData\Roaming\IObit\IObit Uninstaller	moved to the Recycle Bin

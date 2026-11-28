@@ -21,14 +21,14 @@ function Test-YumShellAvailable {
 function Get-YumPageTitle {
     param([string]$Key)
     switch($Key){
-        'Overview'{'Overview'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'Uninstaller'{'Uninstall programs'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
+        'Overview'{'Overview'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'Uninstaller'{'Uninstall programs'};'Security'{'Security'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
         default{$Key}
     }
 }
 
 function Update-YumNavSelection {
     param([string]$Key)
-    foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Intelligence','Settings','About')){
+    foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Intelligence','Settings','About')){
         try{
             $b=$script:Yum.Ui[$k]; if($null -eq $b){continue}
             $pageKey=if($k -eq 'NavOverview'){'Overview'}else{$k}
@@ -112,6 +112,7 @@ function Invoke-YumPageFunction {
         'WindowsBloat'{Show-YumWindowsBloat}
         'DiskCleanup'{Show-YumDiskCleanup}
         'Uninstaller'{Show-YumUninstaller}
+        'Security'{Show-YumSecurity}
         'Intelligence'{Show-YumIntelligence}
         'Settings'{Show-YumSettings}
         'About'{Show-YumAbout}
@@ -172,7 +173,7 @@ function Set-YumSidebarCompact {
         $script:Yum.SidebarCompact=$Compact
         $ui.Sidebar.Width=if($Compact){68}else{220}
         $vis=if($Compact){[System.Windows.Visibility]::Collapsed}else{[System.Windows.Visibility]::Visible}
-        foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Intelligence','Settings','About')){
+        foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Intelligence','Settings','About')){
             $b=$ui[$k]; if($null -eq $b){continue}
             try{ $b.Content.Children[1].Visibility=$vis }catch{}
             $b.HorizontalContentAlignment=if($Compact){[System.Windows.HorizontalAlignment]::Center}else{[System.Windows.HorizontalAlignment]::Left}
@@ -226,6 +227,7 @@ function Initialize-YumShell {
     try{ $ui.WindowsBloat.Add_Click({Open-YumPage -Key 'WindowsBloat'}) }catch{}
     try{ $ui.DiskCleanup.Add_Click({Open-YumPage -Key 'DiskCleanup'}) }catch{}
     try{ $ui.Uninstaller.Add_Click({Open-YumPage -Key 'Uninstaller'}) }catch{}
+    try{ $ui.Security.Add_Click({Open-YumPage -Key 'Security'}) }catch{}
     $ui.Intelligence.Add_Click({Open-YumPage -Key 'Intelligence'})
     $ui.Settings.Add_Click({Open-YumPage -Key 'Settings'})
     $ui.About.Add_Click({Open-YumPage -Key 'About'})

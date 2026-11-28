@@ -82,7 +82,8 @@ try{
     foreach($t in $script:YumBloatTweaks){
         Assert-That ([string]$t.Scope -in @('User','Machine')) ("Bad scope {0}" -f $t.Id)
         foreach($v in @($t.Values)){
-            Assert-That ([string]$v.Path -match '^(Software|SOFTWARE)\\') ("Bad path in {0}" -f $t.Id)
+            # Software\... only - plus the one documented Game DVR switch (5.18.0), and only for this account.
+            Assert-That (([string]$v.Path -match '^(Software|SOFTWARE)\\') -or ($t.Scope -eq 'User' -and [string]$v.Path -eq 'System\GameConfigStore')) ("Bad path in {0}" -f $t.Id)
             if($t.Scope -eq 'Machine'){ Assert-That ([string]$v.Path -match '^SOFTWARE\\Policies\\') ("Machine changes must be policies: {0}" -f $t.Id) }
             Assert-That ($v.Value -is [int]) ("Value must be a DWORD int: {0}/{1}" -f $t.Id,$v.Name)
         }
