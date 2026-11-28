@@ -41,10 +41,10 @@ $script:YumSecurityLinks=[ordered]@{
 }
 
 function New-YumSecurityRow {
-    param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice='',[string]$Action='',[string]$ActionText='',$Data=$null)
+    param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice='',[string]$Action='',[string]$ActionText='',$Data=$null,[string]$StateText='')
     # State: Good / Warning / Bad / Info. Action: an id the page knows how to run (never runs by itself).
-    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;Text=$Text;Advice=$Advice;Action=$Action;ActionText=$ActionText;Data=$Data
-        StateText=$(switch($State){'Good'{'Good'};'Warning'{'Worth a look'};'Bad'{'Fix this'};default{'Info'}})}
+    if(-not $StateText){ $StateText=switch($State){'Good'{'Good'};'Warning'{'Worth a look'};'Bad'{'Fix this'};default{'Info'}} }
+    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;Text=$Text;Advice=$Advice;Action=$Action;ActionText=$ActionText;Data=$Data;StateText=$StateText}
 }
 
 function ConvertFrom-YumProductState {
@@ -281,29 +281,7 @@ function Get-YumThreatFindings {
     return @($out.ToArray() | Sort-Object @{Expression={ switch($_.Severity){'High'{0};'Medium'{1};default{2}} }})
 }
 
-# ------------------------------------------------------------------ ClamAV (open source, optional)
-function Find-YumClamAv {
-    foreach($d in @((Join-Path $env:ProgramFiles 'ClamAV'),(Join-Path ${env:ProgramFiles(x86)} 'ClamAV'))){ $f=Join-Path $d 'clamscan.exe'; if($d -and [IO.File]::Exists($f)){ return [pscustomobject]@{Folder=$d;ClamScan=$f;FreshClam=(Join-Path $d 'freshclam.exe')} } }
-    $c=Get-Command clamscan.exe -ErrorAction SilentlyContinue
-    if($c){ $d=Split-Path $c.Source; return [pscustomobject]@{Folder=$d;ClamScan=$c.Source;FreshClam=(Join-Path $d 'freshclam.exe')} }
-    return $null
-}
-
-function Get-YumClamAvPaths {
-    # YUMRAM keeps ClamAV's virus list in its own folder, so no administrator rights are needed to update it.
-    $base=Join-Path $script:Yum.ConfigDirectory 'clamav'
-    $db=Join-Path $base 'database'
-    foreach($d in $base,$db){ if(-not [IO.Directory]::Exists($d)){ [void][IO.Directory]::CreateDirectory($d) } }
-    $conf=Join-Path $base 'freshclam.conf'
-    if(-not [IO.File]::Exists($conf)){ [IO.File]::WriteAllLines($conf,[string[]]@(('DatabaseDirectory "{0}"' -f $db),'DatabaseMirror database.clamav.net','Checks 1')) }
-    return [pscustomobject]@{Base=$base;Database=$db;Config=$conf;Log=(Join-Path $base 'last-scan.txt')}
-}
-
-function ConvertFrom-YumClamScanOutput {
-    # clamscan prints "C:\path\file.exe: Win.Trojan.Agent-123 FOUND" for each detection.
-    param([string[]]$Lines)
-    @($Lines | ForEach-Object { $m=[regex]::Match([string]$_,'^(.+?):\s+(.+?)\s+FOUND\s*$'); if($m.Success){ [pscustomobject]@{Path=$m.Groups[1].Value;Threat=$m.Groups[2].Value} } })
-}
+# ClamAV lives in Core\ClamAv.ps1 (5.19.0).
 
 # ------------------------------------------------------------------ software updates (winget)
 function ConvertFrom-YumWingetUpgradeTable {

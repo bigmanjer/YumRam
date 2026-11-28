@@ -129,6 +129,9 @@
             <Button x:Name="Security" Style="{StaticResource NavButton}" ToolTip="Is this PC protected? Any antivirus and VPN, a threat check of the places malware hides, and apps with updates waiting." AutomationProperties.Name="Security">
               <StackPanel Orientation="Horizontal"><TextBlock Text="🛡" Width="24" TextAlignment="Center"/><TextBlock Text="Security" Margin="10,0,0,0"/></StackPanel>
             </Button>
+            <Button x:Name="Updates" Style="{StaticResource NavButton}" ToolTip="Programs, drivers and firmware with a newer version - update them from one list." AutomationProperties.Name="Updates">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="🔄" Width="24" TextAlignment="Center"/><TextBlock Text="Updates" Margin="10,0,0,0"/></StackPanel>
+            </Button>
             <Button x:Name="Intelligence" Style="{StaticResource NavButton}" ToolTip="Identify every program, service and app; unknown items are researched automatically. (Ctrl+5)" AutomationProperties.Name="Intelligence">
             <StackPanel Orientation="Horizontal"><TextBlock Text="🧠" Width="24" TextAlignment="Center"/><TextBlock Text="Intelligence" Margin="10,0,0,0"/></StackPanel>
           </Button>

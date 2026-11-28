@@ -1,13 +1,15 @@
 ﻿#requires -Version 5.1
 # 5.18.0: Security page (Core\Security.ps1 does the work). Everything is read in background runspaces; the window
 # thread only shows results. Nothing changes until the user presses a button (and Windows asks where it must).
+# 5.19.0: ClamAV (Core\ClamAv.ps1) is YUMRAM's own virus scanner here - install, virus list, Quick / Full / folder
+# scan with live progress, quarantine (put back or delete). Program updates moved to the Updates page.
 
 function Start-YumSecurityJob {
     param([hashtable]$State,[scriptblock]$Work,$Argument,[scriptblock]$Done)
     $ps=[powershell]::Create()
     [void]$ps.AddScript({
         param([string]$Root,$Y,[string]$WorkText,$Arg)
-        foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Elevation.ps1','Core\Uninstaller.ps1','Core\Security.ps1'){ . (Join-Path $Root $m) }
+        foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Elevation.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\ClamAv.ps1'){ . (Join-Path $Root $m) }
         $script:Yum=$Y
         & ([scriptblock]::Create($WorkText)) $Arg
     }.ToString()).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($Work.ToString()).AddArgument($Argument)
@@ -24,10 +26,17 @@ function Start-YumSecurityJob {
     $t.Start()
 }
 
+function ConvertTo-YumQuarantineRows {
+    @(Get-YumQuarantine | ForEach-Object {
+        $d=$null; try{ $d=[datetime]$_.Date }catch{}
+        New-YumSecurityRow -Area 'Quarantine' -Name ('In quarantine: {0}' -f [IO.Path]::GetFileName([string]$_.Original)) -State 'Info' -Text ('{0}  •  was in {1}{2}' -f $_.Threat,(Split-Path ([string]$_.Original)),$(if($d){'  •  {0:g}' -f $d}else{''})) -Advice 'It cannot run from quarantine. Delete it for good, or put it back if you are sure it is a false alarm (check it at virustotal.com first).' -Action 'restore' -ActionText 'Put it back' -Data $_
+    })
+}
+
 function Update-YumSecurityList {
     param([hashtable]$State)
     $ui=$State.Ui
-    $rows=@(@($State.Checks)+@($State.Threats)+@($State.Updates) | Where-Object { $null -ne $_ })
+    $rows=@(@($State.Checks)+@($State.Threats)+@($State.ClamFound)+@($State.Quarantine) | Where-Object { $null -ne $_ })
     # Problems first, then the rest in their order.
     $rank=@{Bad=0;Warning=1;Info=2;Good=3}
     $rows=@($rows | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf($rows,$_) }})
@@ -36,30 +45,55 @@ function Update-YumSecurityList {
     if($null -ne $sel){ foreach($r in $rows){ if([string]$r.Name -eq [string]$sel.Name -and [string]$r.Area -eq [string]$sel.Area){ $ui.Items.SelectedItem=$r; break } } }
     $bad=@($State.Checks | Where-Object { $_.State -eq 'Bad' }).Count; $warn=@($State.Checks | Where-Object { $_.State -eq 'Warning' }).Count
     $ui.SumState.Text=if(-not @($State.Checks).Count){'checking…'}elseif($bad){'Not protected'}elseif($warn){'Mostly'}else{'Protected'}
-    $ui.SumFix.Text=('{0}' -f ($bad+$warn+@($State.Threats | Where-Object { $_.State -in 'Bad','Warning' }).Count))
+    $ui.SumFix.Text=('{0}' -f ($bad+$warn+@($State.Threats | Where-Object { $_.State -in 'Bad','Warning' }).Count+@($State.ClamFound).Count))
     $found=@($State.Threats | Where-Object { $_.State -ne 'Good' }).Count
     $ui.SumThreat.Text=if($null -eq $State['ThreatDone']){'checking…'}elseif($found){('{0} found' -f $found)}else{'Nothing found'}
-    # One status line for all three background reads (they finish in any order).
-    $parts=@()
-    if(@($State.Checks).Count){ $parts+=('{0} checks' -f @($State.Checks).Count) }else{ $parts+='checking protection…' }
-    $parts+=$(if($null -eq $State['ThreatDone']){'threat check running…'}elseif($found){'threat check: {0} to look at' -f $found}else{'threat check: nothing suspicious'})
-    $parts+=$(if($null -eq $State['UpdatesDone']){'looking for app updates…'}elseif($State.UpdatesAvailable){'{0} apps can be updated (winget)' -f @($State.Updates).Count}else{'app updates: winget not available'})
-    if(-not [string]$State['Message']){ $ui.Details.Text=('{0}  •  {1:T}' -f ($parts -join '  •  '),(Get-Date)) }
-    $ui.SumUpdates.Text=if($null -eq $State['UpdatesDone']){'checking…'}elseif(-not $State.UpdatesAvailable){'—'}else{('{0}' -f @($State.Updates).Count)}
+    if(-not [bool]$State['Busy'] -and -not [string]$State['Message']){
+        $parts=@()
+        if(@($State.Checks).Count){ $parts+=('{0} checks' -f @($State.Checks).Count) }else{ $parts+='checking protection…' }
+        $parts+=$(if($null -eq $State['ThreatDone']){'threat check running…'}elseif($found){'threat check: {0} to look at' -f $found}else{'threat check: nothing suspicious'})
+        if(@($State.Quarantine).Count){ $parts+=('{0} in quarantine' -f @($State.Quarantine).Count) }
+        $ui.Details.Text=('{0}  •  {1:T}' -f ($parts -join '  •  '),(Get-Date))
+    }
 }
 
-function ConvertTo-YumThreatRow {
-    param($F)
-    $st=switch([string]$F.Severity){'High'{'Bad'};'Medium'{'Warning'};default{'Info'}}
-    New-YumSecurityRow 'Threat check' ('{0}: {1}' -f $F.Where,$F.What) $st ('Looks suspicious: {0}.' -f $F.Why) $(if($F.Where -like 'Starts with Windows*' -or $F.Where -eq 'Startup folder'){'Turn it off in Startup apps (reversible), then scan the file with a second-opinion scanner. If you know the program, it is fine.'}elseif($F.Where -eq 'hosts file'){'Open the hosts file and remove the line if you did not add it (needs administrator).'}else{'If you do not recognise it, scan with a second-opinion scanner (links below) before removing anything.'}) $(if($F.Path){'openloc'}else{'links'}) $(if($F.Path){'Show the file'}else{'Second-opinion scanners'}) $F
+function Update-YumClamPanel {
+    # The ClamAV strip: what is installed, how new the virus list is, the last scan; which buttons make sense.
+    param([hashtable]$State)
+    $ui=$State.Ui
+    $c=$null; try{ $c=Find-YumClamAv }catch{}
+    $busy=[bool]$State['Busy']
+    $db=$null; try{ $db=Get-YumClamAvDatabaseInfo }catch{}
+    $cs=$null; try{ $cs=Get-YumClamAvState }catch{}
+    $installed=($null -ne $c); $ready=($installed -and $null -ne $db -and $db.Ready)
+    $ui.ClamInstall.Visibility=$(if($installed){'Collapsed'}else{'Visible'})
+    foreach($n in 'ClamQuick','ClamFull','ClamFolder'){ $ui[$n].Visibility=$(if($installed){'Visible'}else{'Collapsed'}); $ui[$n].IsEnabled=($ready -and -not $busy) }
+    $ui.ClamUpdate.Visibility=$(if($installed){'Visible'}else{'Collapsed'}); $ui.ClamUpdate.IsEnabled=-not $busy
+    $ui.ClamInstall.IsEnabled=-not $busy
+    $ui.ClamStop.Visibility=$(if($busy -and [string]$State['ClamOp'] -eq 'scan'){'Visible'}else{'Collapsed'})
+    if($busy){ return }   # the running operation writes the status line
+    $ui.ClamBar.Visibility='Collapsed'
+    if(-not $installed){
+        $ui.ClamStatus.Text='Not installed yet. YUMRAM downloads the official Windows build from Cisco''s GitHub, checks its SHA-256 and keeps it in its own folder - no installer, no administrator. It scans when you ask; your antivirus keeps guarding in real time.'
+        $ui.SumClam.Text='Not installed'
+        return
+    }
+    $last=''
+    if($cs -and $cs.PSObject.Properties['LastScan'] -and $cs.LastScan){ try{ $last=('Last scan {0:g}: {1:N0} files, {2}.' -f [datetime]$cs.LastScan,[int]$cs.LastScanFiles,$(if([int]$cs.LastScanFound){'{0} found' -f [int]$cs.LastScanFound}else{'nothing found'})) }catch{} }
+    $ver=if($cs -and $cs.PSObject.Properties['EngineVersion']){'ClamAV {0}' -f $cs.EngineVersion}elseif($c.Own){'ClamAV'}else{'ClamAV (installed by you)'}
+    $ui.ClamStatus.Text=if(-not $ready){'{0} is installed, but it has no virus list yet - press Update virus list (about 110 MB the first time).' -f $ver}else{'{0}  •  virus list {1}.  {2}' -f $ver,$db.Text,$last}
+    $ui.SumClam.Text=if(-not $ready){'No virus list'}elseif($cs -and $cs.PSObject.Properties['LastScan'] -and $cs.LastScan){ if([int]$cs.LastScanFound){'{0} found' -f [int]$cs.LastScanFound}else{'Clean'} }else{'Ready - not run'}
+    if($ready -and $db.AgeDays -gt 3){ $ui.ClamStatus.Text+='  The virus list is old - update it before scanning.' }
 }
 
 function Start-YumSecurityLoad {
     param([hashtable]$State)
     $ui=$State.Ui
-    $State.Checks=@(); $State.Threats=@(); $State.Updates=@(); $State.ThreatDone=$null; $State.UpdatesDone=$null; $State.UpdatesAvailable=$true
+    $State.Checks=@(); $State.Threats=@(); $State.ThreatDone=$null; $State.Message=''
+    try{ $State.Quarantine=@(ConvertTo-YumQuarantineRows) }catch{ $State.Quarantine=@() }
     $ui.Details.Text='Checking your protection and looking where malware hides…'
     Update-YumSecurityList -State $State
+    Update-YumClamPanel -State $State
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumSecurityChecks) } -Done {
         param($st,$res)
         $st.Checks=@($res | Where-Object { $null -ne $_ }); Update-YumSecurityList -State $st
@@ -67,15 +101,15 @@ function Start-YumSecurityLoad {
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumThreatFindings) } -Done {
         param($st,$res)
         $st.Threats=@($res | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumThreatRow $_ })
-        if(-not $st.Threats.Count){ $st.Threats=@(New-YumSecurityRow 'Threat check' 'Threat check: nothing suspicious' 'Good' 'Startup entries, scheduled tasks, services, hidden WMI triggers, the hosts file, proxy settings and forced browser extensions look normal.' 'This is not a full virus scan - your antivirus does that. For a second opinion use one of the scanners below.' 'links' 'Second-opinion scanners') }
+        if(-not $st.Threats.Count){ $st.Threats=@(New-YumSecurityRow 'Threat check' 'Threat check: nothing suspicious' 'Good' 'Startup entries, scheduled tasks, services, hidden WMI triggers, the hosts file, proxy settings and forced browser extensions look normal.' 'This is not a virus scan of your files - run a ClamAV scan above for that.' 'links' 'Second-opinion scanners') }
         $st.ThreatDone=$true; Update-YumSecurityList -State $st
     }
-    Start-YumSecurityJob -State $State -Work { param($a) Get-YumOutdatedApps } -Done {
-        param($st,$res)
-        $r=@($res)[0]; $st.UpdatesDone=$true; $st.UpdatesAvailable=[bool]$r.Available
-        $st.Updates=@($r.Apps | ForEach-Object { $row=New-YumSecurityRow 'Updates' $_.Name 'Warning' ('{0} -> {1} available' -f $_.Version,$_.Available) 'Old versions of browsers, Java, media players and the like are how most attacks get in. Updating keeps your settings.' 'update' ('Update to {0}' -f $_.Available) $_; $row.StateText='Update ready'; $row })
-        Update-YumSecurityList -State $st
-    }
+}
+
+function ConvertTo-YumThreatRow {
+    param($F)
+    $st=switch([string]$F.Severity){'High'{'Bad'};'Medium'{'Warning'};default{'Info'}}
+    New-YumSecurityRow 'Threat check' ('{0}: {1}' -f $F.Where,$F.What) $st ('Looks suspicious: {0}.' -f $F.Why) $(if($F.Where -like 'Starts with Windows*' -or $F.Where -eq 'Startup folder'){'Turn it off in Startup apps (reversible), then scan the file with ClamAV (Scan a folder) or a second-opinion scanner. If you know the program, it is fine.'}elseif($F.Where -eq 'hosts file'){'Open the hosts file and remove the line if you did not add it (needs administrator).'}else{'If you do not recognise it, scan it with ClamAV or a second-opinion scanner (links below) before removing anything.'}) $(if($F.Path){'openloc'}else{'links'}) $(if($F.Path){'Show the file'}else{'Second-opinion scanners'}) $F
 }
 
 function Update-YumSecurityExplanation {
@@ -89,14 +123,18 @@ function Update-YumSecurityExplanation {
     $ui.Act.Visibility=$(if([string]$r.Action -and $r.Action -ne 'links'){'Visible'}else{'Collapsed'})
     $ui.Act.Content=[string]$r.ActionText
     $ui.Act.Tag=$State
+    # Second button: delete for good (quarantine and ClamAV finds).
+    $second=switch([string]$r.Action){ 'restore'{'Delete for good'}; 'quarantine'{'Show the file'}; default{''} }
+    $ui.Act2.Visibility=$(if($second){'Visible'}else{'Collapsed'}); $ui.Act2.Content=$second; $ui.Act2.Tag=$State
     $show=($r.Action -eq 'links') -or ($r.Name -in 'Antivirus','VPN') -or ($r.Area -eq 'Threat check')
     $ui.Links.ItemsSource=$(if($show){ @($script:YumSecurityLinks.GetEnumerator() | ForEach-Object { [pscustomobject]@{Name=('Open {0} website ›' -f $_.Key);Url=$_.Value} }) }else{ $null })
 }
 
 function Invoke-YumSecurityAction {
-    param([hashtable]$State)
+    param([hashtable]$State,[switch]$Second)
     $ui=$State.Ui; $r=$ui.Items.SelectedItem; if($null -eq $r){return}
     $a=[string]$r.Action
+    if($Second){ $a=switch($a){ 'restore'{'delete'}; 'quarantine'{'openloc'}; default{''} } }
     try{
         if($a -like 'open:*'){ Start-Process $a.Substring(5); return }
         switch($a){
@@ -120,56 +158,103 @@ function Invoke-YumSecurityAction {
                 $f=[string]$r.Data.Path
                 if($f -and [IO.File]::Exists($f)){ Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $f) } elseif($f){ $ui.Details.Text=('The file is not there any more: {0}' -f $f) }
             }
-            'update' {
-                $app=$r.Data
-                $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Update {0} from {1} to {2}?`n`nwinget (built into Windows) downloads the official installer and runs it. The program may close while it updates; Windows may ask for permission." -f $app.Name,$app.Version,$app.Available),'YUMRAM - Update app',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            'quarantine' {
+                $res=Move-YumToQuarantine -Path ([string]$r.Data.Path) -Threat ([string]$r.Data.Threat)
+                $ui.Details.Text=[string]$res.Message; $State.Message=[string]$res.Message
+                if($res.Success){ $State.ClamFound=@($State.ClamFound | Where-Object { [string]$_.Data.Path -ne [string]$r.Data.Path }); $State.Quarantine=@(ConvertTo-YumQuarantineRows); Update-YumSecurityList -State $State; try{ Show-YumToast -Text 'Moved to quarantine' }catch{} }
+            }
+            'restore' {
+                $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Put this file back?`n`n{0}`n`nClamAV said: {1}. Only do this if you are sure it is a false alarm." -f $r.Data.Original,$r.Data.Threat),'YUMRAM - Quarantine',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Warning)
                 if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
-                $w=(Get-Command winget.exe -ErrorAction Stop).Source
-                $p=Start-Process -FilePath $w -ArgumentList 'upgrade','--id',$app.Id,'--exact','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity' -WindowStyle Minimized -PassThru
-                $ui.Details.Text=('Updating {0}…' -f $app.Name)
-                $State.UpdateProc=@{Proc=$p;App=$app}
-                $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromSeconds(1); $t.Tag=$State
-                $t.Add_Tick({param($s,$e) $st=$s.Tag; $u=$st.UpdateProc; if(-not $u.Proc.HasExited){ return }; $s.Stop()
-                    $st.Ui.Details.Text=if($u.Proc.ExitCode -eq 0){ '{0} is updated to {1}.' -f $u.App.Name,$u.App.Available }else{ '{0} was not updated (winget code {1}). Try its own updater or the website.' -f $u.App.Name,$u.Proc.ExitCode }
-                    if($u.Proc.ExitCode -eq 0){ $st.Updates=@($st.Updates | Where-Object { $_.Data.Id -ne $u.App.Id }); Update-YumSecurityList -State $st }
-                })
-                $t.Start()
+                $res=Restore-YumFromQuarantine -Id ([string]$r.Data.Id); $ui.Details.Text=[string]$res.Message; $State.Message=[string]$res.Message
+                $State.Quarantine=@(ConvertTo-YumQuarantineRows); Update-YumSecurityList -State $State
+            }
+            'delete' {
+                $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Delete this file for good?`n`n{0}`n`nThis cannot be undone." -f $r.Data.Original),'YUMRAM - Quarantine',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Warning)
+                if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+                $res=Remove-YumQuarantineItem -Id ([string]$r.Data.Id); $ui.Details.Text=[string]$res.Message; $State.Message=[string]$res.Message
+                $State.Quarantine=@(ConvertTo-YumQuarantineRows); Update-YumSecurityList -State $State
             }
         }
     }catch{ $ui.Details.Text=('Not done: {0}' -f $_.Exception.Message) }
 }
 
-function Start-YumClamScan {
+# ------------------------------------------------------------------ ClamAV operations (one at a time)
+function Start-YumClamOperation {
+    # Runs $Work in a background runspace with $Shared (synchronized) for live progress; $Tick draws progress
+    # every 400 ms; $Done gets the result. While it runs the page is Busy (shared bar, sidebar dot).
+    param([hashtable]$State,[string]$Op,[scriptblock]$Work,$Argument,[scriptblock]$Tick,[scriptblock]$Done,$Shared)
+    if([bool]$State['Busy']){ return }
+    $State.Busy=$true; $State.ClamOp=$Op; $State.Message=''; $State.ClamShared=$Shared
+    if($Shared.ContainsKey('Total') -and $Shared.ContainsKey('Done')){ $State.Progress=$Shared }else{ $State.Progress=$null }
+    $ui=$State.Ui; $ui.ClamBar.Visibility='Visible'; $ui.ClamBar.IsIndeterminate=$true
+    Update-YumClamPanel -State $State
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({
+        param([string]$Root,$Y,[string]$WorkText,$Arg,$S)
+        foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\ClamAv.ps1'){ . (Join-Path $Root $m) }
+        $script:Yum=$Y
+        & ([scriptblock]::Create($WorkText)) $Arg $S
+    }.ToString()).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($Work.ToString()).AddArgument($Argument).AddArgument($Shared)
+    $h=$ps.BeginInvoke()
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=@{State=$State;Ps=$ps;Handle=$h;Tick=$Tick;Done=$Done;Shared=$Shared}
+    $t.Add_Tick({param($s,$e)
+        $c=$s.Tag; $st=$c.State
+        if(-not $c.Handle.IsCompleted){ try{ & $c.Tick $st $c.Shared }catch{}; return }
+        $s.Stop()
+        $res=$null; try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1; if($null -eq $res){ $res=[pscustomobject]@{Success=$false;Message='it stopped without an answer.';Found=@();Files=0;Log=''} } }catch{ $res=[pscustomobject]@{Success=$false;Message=$_.Exception.Message} }
+        try{ $c.Ps.Dispose() }catch{}
+        $st.Busy=$false; $st.ClamOp=''; $st.Progress=$null
+        try{ & $c.Done $st $res }catch{ try{Write-YumLogException -Context 'ClamAV page update failed' -Exception $_.Exception}catch{} }
+        Update-YumClamPanel -State $st
+    })
+    $t.Start()
+}
+
+function Start-YumClamInstall {
     param([hashtable]$State)
-    $ui=$State.Ui
-    $clam=Find-YumClamAv
-    if($null -eq $clam){
-        $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,"ClamAV is not installed.`n`nClamAV is a free, open-source virus scanner (Cisco Talos). YUMRAM can use it for a second-opinion scan of your Downloads folder. Honest note: it catches fewer threats than commercial antivirus (about 60% in an independent test), so it is a second opinion, not a replacement.`n`nOpen the official ClamAV download page?",'YUMRAM - ClamAV',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Information)
-        if($ans -eq [System.Windows.MessageBoxResult]::OK){ Start-Process 'https://www.clamav.net/downloads' }
-        return
-    }
-    $ui.ClamScan.IsEnabled=$false
-    $ui.Details.Text='ClamAV: updating its virus list, then scanning your Downloads folder (can take several minutes)…'
-    Start-YumSecurityJob -State $State -Argument $clam -Work {
-        param($c)
-        $p=Get-YumClamAvPaths
-        & $c.FreshClam ('--config-file='+$p.Config) 2>&1 | Out-Null
-        $dl=Join-Path $env:USERPROFILE 'Downloads'
-        $out=@(& $c.ClamScan '-r' '-i' ('--database='+$p.Database) $dl 2>&1 | ForEach-Object { [string]$_ })
-        try{ [IO.File]::WriteAllLines($p.Log,[string[]]$out) }catch{}
-        [pscustomobject]@{Found=@(ConvertFrom-YumClamScanOutput -Lines $out);Summary=(($out | Where-Object { $_ -match '^(Scanned files|Infected files):' }) -join ', ');Log=$p.Log}
+    $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,"Install ClamAV, the open-source virus scanner?`n`n• YUMRAM downloads the official Windows build from Cisco Talos' GitHub (about 225 MB) and checks its SHA-256.`n• Only the program files are kept (about 130 MB) in YUMRAM's own folder. No installer, no administrator.`n• Then it downloads the virus list (about 110 MB the first time, a few MB a day after).`n`nHonest note: ClamAV scans when you ask; it does not guard in real time, and independent tests find it catches fewer threats than commercial antivirus. Keep your antivirus on.",'YUMRAM - ClamAV',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+    if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+    $sh=[hashtable]::Synchronized(@{Done=0L;Total=0L;Step='Starting…';Cancel=$false})
+    Start-YumClamOperation -State $State -Op 'install' -Shared $sh -Work { param($a,$S) $r=Install-YumClamAv -Progress $S; if($r.Success){ $S.Step='Downloading the virus list (about 110 MB the first time)…'; $S.Total=0L; $u=Update-YumClamAvDatabase -Progress $S; $r=[pscustomobject]@{Success=$u.Success;Message=('{0} {1}' -f $r.Message,$u.Message)} }; $r } -Tick {
+        param($st,$S) $ui=$st.Ui
+        if([long]$S.Total -gt 0){ $ui.ClamBar.IsIndeterminate=$false; $ui.ClamBar.Value=[math]::Min(100,100.0*[long]$S.Done/[long]$S.Total); $ui.ClamStatus.Text=('{0}  {1:N0} of {2:N0} MB' -f $S.Step,([long]$S.Done/1MB),([long]$S.Total/1MB)) }
+        else{ $ui.ClamBar.IsIndeterminate=$true; $ui.ClamStatus.Text=[string]$S.Step }
+        $ui.Details.Text=$ui.ClamStatus.Text
+    } -Done { param($st,$r) $st.Message=[string]$r.Message; $st.Ui.Details.Text=$(if($r.Success){'ClamAV is ready: {0}' -f $r.Message}else{'ClamAV: {0}' -f $r.Message}); try{ Show-YumToast -Text $(if($r.Success){'ClamAV is ready'}else{'ClamAV was not installed'}) }catch{} }
+}
+
+function Start-YumClamDbUpdate {
+    param([hashtable]$State)
+    $sh=[hashtable]::Synchronized(@{Step='Updating the virus list…';Cancel=$false})
+    Start-YumClamOperation -State $State -Op 'update' -Shared $sh -Work { param($a,$S) Update-YumClamAvDatabase -Progress $S } -Tick { param($st,$S) $st.Ui.ClamStatus.Text=[string]$S.Step; $st.Ui.Details.Text=[string]$S.Step } -Done { param($st,$r) $st.Message=('Virus list: {0}' -f $r.Message); $st.Ui.Details.Text=$st.Message }
+}
+
+function Start-YumClamScanRun {
+    param([hashtable]$State,[ValidateSet('Quick','Full','Folder')][string]$Kind,[string]$Folder)
+    $targets=@(Get-YumClamScanTargets -Kind $Kind -Folder $Folder)
+    if(-not $targets.Count){ $State.Ui.Details.Text='Nothing to scan.'; return }
+    $sh=[hashtable]::Synchronized(@{Files=0;Current='';Phase='Starting…';Cancel=$false;Kind=$Kind;Found=[System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))})
+    $State.ClamFound=@()
+    $label=switch($Kind){'Quick'{'Quick scan'};'Full'{'Full scan'};default{'Scan of '+$Folder}}
+    $State.ClamLabel=$label
+    Start-YumClamOperation -State $State -Op 'scan' -Shared $sh -Argument $targets -Work { param($a,$S) Invoke-YumClamScan -Targets $a -Shared $S } -Tick {
+        param($st,$S) $ui=$st.Ui
+        $secs=[int]((Get-Date)-[datetime]$(if($S['Started']){$S.Started}else{Get-Date})).TotalSeconds
+        $cur=[string]$S.Current; if($cur.Length -gt 70){ $cur='…'+$cur.Substring($cur.Length-69) }
+        $ui.ClamStatus.Text=if([string]$S.Phase -ne 'Scanning'){'{0}: {1} ({2} s - ClamAV loads ~10 million signatures first)' -f $st.ClamLabel,$S.Phase,$secs}else{'{0}: {1:N0} files checked, {2} found  •  {3}' -f $st.ClamLabel,[int]$S.Files,$S.Found.Count,$cur}
+        $ui.Details.Text=('{0}: {1:N0} files checked, {2} found  •  {3} s' -f $st.ClamLabel,[int]$S.Files,$S.Found.Count,$secs)
+        if($S.Found.Count -ne @($st.ClamFound).Count){ $st.ClamFound=@($S.Found | ForEach-Object { New-YumSecurityRow -Area 'Virus scan' -Name ('ClamAV found: {0}' -f [IO.Path]::GetFileName([string]$_.Path)) -State 'Bad' -Text ('{0} in {1}' -f $_.Threat,$_.Path) -Advice 'Move it to quarantine: it cannot run from there, and you can put it back if it turns out to be a false alarm. If you know the file and trust it, check it at virustotal.com.' -Action 'quarantine' -ActionText 'Move to quarantine' -Data $_ -StateText 'Virus' }); Update-YumSecurityList -State $st }
     } -Done {
-        param($st,$res)
-        $r=@($res)[0]; $st.Ui.ClamScan.IsEnabled=$true
-        $hits=@($r.Found)
-        foreach($h in $hits){
-            $name='ClamAV: '+[IO.Path]::GetFileName([string]$h.Path)
-            $text='ClamAV detected {0} in {1}.' -f $h.Threat,$h.Path
-            $row=New-YumSecurityRow -Area 'Threat check' -Name $name -State 'Bad' -Text $text -Advice 'Do not open it. Delete it, or check it at virustotal.com first if you think it is a false alarm.' -Action 'openloc' -ActionText 'Show the file' -Data ([pscustomobject]@{Path=[string]$h.Path})
-            $st.Threats=@(@($st.Threats | Where-Object { $_.State -ne 'Good' })+@($row))
-        }
+        param($st,$r)
+        $st.ClamFound=@(@($r.Found) | ForEach-Object { New-YumSecurityRow -Area 'Virus scan' -Name ('ClamAV found: {0}' -f [IO.Path]::GetFileName([string]$_.Path)) -State 'Bad' -Text ('{0} in {1}' -f $_.Threat,$_.Path) -Advice 'Move it to quarantine: it cannot run from there, and you can put it back if it turns out to be a false alarm. If you know the file and trust it, check it at virustotal.com.' -Action 'quarantine' -ActionText 'Move to quarantine' -Data $_ -StateText 'Virus' })
+        $n=@($st.ClamFound).Count
+        $skip=0; try{ $skip=[int]$r.Errors }catch{}
+        $st.Message=if($r.Message){('{0}: {1}' -f $st.ClamLabel,$r.Message)}else{('{0} finished: {1:N0} files checked, {2}{3}. Report: {4}' -f $st.ClamLabel,[int]$r.Files,$(if($n){'{0} found - see the list' -f $n}else{'nothing found'}),$(if($skip){' ({0} file{1} could not be read - in use or protected)' -f $skip,$(if($skip -eq 1){''}else{'s'})}else{''}),$r.Log)}
+        $st.Ui.Details.Text=$st.Message
         Update-YumSecurityList -State $st
-        $st.Ui.Details.Text=('ClamAV finished: {0}{1}. Full report: {2}' -f $r.Summary,$(if($hits.Count){''}else{' - nothing found'}),$r.Log)
+        if($n){ try{ $st.Ui.Items.SelectedItem=$st.ClamFound[0] }catch{} }
+        try{ Show-YumToast -Text $(if($n){'ClamAV found {0} threat{1}' -f $n,$(if($n -eq 1){''}else{'s'})}else{'ClamAV: nothing found'}) }catch{}
     }
 }
 
@@ -178,18 +263,28 @@ function Show-YumSecurity {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Security.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','ClamScan','AdminPill','AdminText','SumState','SumFix','SumThreat','SumUpdates','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Checks=@();Threats=@();Updates=@();ThreatDone=$null;UpdatesDone=$null;UpdatesAvailable=$true;UpdateProc=$null;Jobs=0}
+        foreach($n in 'Items','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
+        $state=@{Window=$window;Ui=$ui;Checks=@();Threats=@();ClamFound=@();Quarantine=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','ClamScan','Act','Close'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','Act','Act2','Close','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: a few details are hidden' }
-        if($null -eq (Find-YumClamAv)){ $ui.ClamScan.Content='Get ClamAV (open source)' }
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumSecurityExplanation -State $s.Tag }catch{} })
         $ui.Act.Add_Click({param($s,$e) try{ Invoke-YumSecurityAction -State $s.Tag }catch{} })
+        $ui.Act2.Add_Click({param($s,$e) try{ Invoke-YumSecurityAction -State $s.Tag -Second }catch{} })
         $ui.Links.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
             try{ $b=$e.OriginalSource; if($b -is [System.Windows.Controls.Button] -and [string]$b.Tag -match '^https://'){ Start-Process ([string]$b.Tag) } }catch{} })
         $ui.Reload.Add_Click({param($s,$e) try{ Start-YumSecurityLoad -State $s.Tag }catch{} })
-        $ui.ClamScan.Add_Click({param($s,$e) try{ Start-YumClamScan -State $s.Tag }catch{} })
+        $ui.ClamInstall.Add_Click({param($s,$e) try{ Start-YumClamInstall -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.ClamUpdate.Add_Click({param($s,$e) try{ Start-YumClamDbUpdate -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.ClamQuick.Add_Click({param($s,$e) try{ Start-YumClamScanRun -State $s.Tag -Kind Quick }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.ClamFull.Add_Click({param($s,$e) try{
+            $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,"Scan every file on every drive?`n`nThis can take an hour or more and uses about 1 GB of RAM while it runs. The PC stays usable, and you can stop it any time.",'YUMRAM - Full scan',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            if($ans -eq [System.Windows.MessageBoxResult]::OK){ Start-YumClamScanRun -State $s.Tag -Kind Full } }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.ClamFolder.Add_Click({param($s,$e) try{
+            Add-Type -AssemblyName System.Windows.Forms
+            $dlg=New-Object System.Windows.Forms.FolderBrowserDialog; $dlg.Description='Pick a folder or drive for ClamAV to scan'; $dlg.ShowNewFolderButton=$false
+            if($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath){ Start-YumClamScanRun -State $s.Tag -Kind Folder -Folder $dlg.SelectedPath } }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.ClamStop.Add_Click({param($s,$e) try{ $sh=$s.Tag['ClamShared']; if($sh){ $sh.Cancel=$true }; $s.Tag.Ui.ClamStatus.Text='Stopping…' }catch{} })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Start-YumSecurityLoad -State $state
         if(-not (Enter-YumPage -Key 'Security' -Window $window -Persistent)){

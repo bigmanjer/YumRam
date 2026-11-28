@@ -12,7 +12,7 @@
     <Style x:Key="Question" TargetType="TextBlock" BasedOn="{StaticResource StatLabel}"><Setter Property="Margin" Value="0,14,0,2"/></Style>
   </Window.Resources>
   <Grid Margin="20,16,20,14">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
     <!-- Header -->
     <DockPanel Margin="0,0,0,12">
@@ -20,13 +20,12 @@
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,12,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
-        <Button x:Name="ClamScan" Content="Scan with ClamAV" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Open-source second-opinion scan of your Downloads folder (ClamAV)."/>
         <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Run every check and the threat check again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Security" Style="{StaticResource AppTitle}"/>
         <TextBlock Style="{StaticResource Caption}" MaxWidth="820" HorizontalAlignment="Left"
-                   Text="Is this PC protected? YUMRAM reads the protection you have - any antivirus, any VPN - looks where malware likes to hide, and lists programs with security updates waiting. It only reports: nothing is changed until you press a button."/>
+                   Text="Is this PC protected? YUMRAM scans for viruses with ClamAV (open source), reads the protection you have - any antivirus, any VPN - and looks where malware likes to hide. Program and driver updates are on the Updates page."/>
         <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Fix this" Foreground="{StaticResource Danger}" FontWeight="SemiBold"/><Run Text=" a real gap  •  "/><Run Text="Worth a look" Foreground="{StaticResource Warning}" FontWeight="SemiBold"/><Run Text=" safer if you change it  •  "/><Run Text="Good" Foreground="{StaticResource Success}" FontWeight="SemiBold"/><Run Text="  •  "/><Run Text="Info" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" your call"/></TextBlock>
       </StackPanel>
     </DockPanel>
@@ -36,11 +35,31 @@
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="PROTECTION" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumState" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="TO FIX OR LOOK AT" Style="{StaticResource StatLabel}" Foreground="{StaticResource Warning}"/><TextBlock x:Name="SumFix" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="THREAT CHECK" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumThreat" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="APPS TO UPDATE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Info}"/><TextBlock x:Name="SumUpdates" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="VIRUS SCAN (CLAMAV)" Style="{StaticResource StatLabel}" Foreground="{StaticResource Info}"/><TextBlock x:Name="SumClam" Text="--" Style="{StaticResource StatValue}" FontSize="22" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
     </UniformGrid>
 
+    <!-- 5.19.0: ClamAV, the open-source virus scanner, run by YUMRAM -->
+    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock FontWeight="SemiBold"><Run Text="ClamAV virus scanner" Foreground="{StaticResource Brand}"/><Run Text="  open source (Cisco Talos) • runs when you ask" Foreground="{StaticResource TextFaint}" FontSize="12" FontWeight="Normal"/></TextBlock>
+          <TextBlock x:Name="ClamStatus" Text="Checking…" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+          <ProgressBar x:Name="ClamBar" Margin="0,8,0,0" Maximum="100" Visibility="Collapsed"/>
+        </StackPanel>
+        <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="560">
+          <Button x:Name="ClamInstall" Content="Install ClamAV" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" ToolTip="Downloads the official Windows build from Cisco's GitHub (about 225 MB, about 130 MB unpacked), checks its SHA-256, then the virus list (about 110 MB). No administrator needed."/>
+          <Button x:Name="ClamQuick" Content="Quick scan" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" ToolTip="Downloads, Desktop, Temp, Startup folders and every program that starts with Windows. Usually 2-20 minutes, depending on how much is in Downloads; uses about 1 GB of RAM while it runs."/>
+          <Button x:Name="ClamFull" Content="Full scan" Margin="0,0,6,0" ToolTip="Every file on every fixed drive. Can take an hour or more; the PC stays usable."/>
+          <Button x:Name="ClamFolder" Content="Scan a folder…" Margin="0,0,6,0" ToolTip="Pick a folder or a USB drive to scan."/>
+          <Button x:Name="ClamUpdate" Content="Update virus list" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Gets today's virus list (a few MB a day)."/>
+          <Button x:Name="ClamStop" Content="Stop" Style="{StaticResource GhostButton}" Visibility="Collapsed"/>
+        </WrapPanel>
+      </Grid>
+    </Border>
+
     <!-- List | details -->
-    <Grid Grid.Row="2">
+    <Grid Grid.Row="3">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="360"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,12,0">
         <ListView x:Name="Items" BorderThickness="0" Background="Transparent" Margin="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -77,6 +96,7 @@
             <TextBlock x:Name="ExplainAdviceLabel" Text="WHAT SHOULD I DO?" Style="{StaticResource Question}" Visibility="Collapsed"/>
             <TextBlock x:Name="ExplainAdvice" Style="{StaticResource Answer}"/>
             <Button x:Name="Act" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Visibility="Collapsed"/>
+            <Button x:Name="Act2" Margin="0,8,0,0" Visibility="Collapsed"/>
             <ItemsControl x:Name="Links" Margin="0,12,0,0">
               <ItemsControl.ItemTemplate><DataTemplate>
                 <Button Content="{Binding Name}" Tag="{Binding Url}" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Padding="8,3" ToolTip="{Binding Url}"/>
@@ -88,7 +108,7 @@
     </Grid>
 
     <!-- Footer -->
-    <DockPanel Grid.Row="3" Margin="0,12,0,0">
+    <DockPanel Grid.Row="4" Margin="0,12,0,0">
       <Button x:Name="Close" DockPanel.Dock="Right" Content="Done" Style="{StaticResource PrimaryButton}" MinWidth="90"/>
       <TextBlock x:Name="Details" Text="" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,16,0"/>
     </DockPanel>

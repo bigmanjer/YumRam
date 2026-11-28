@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- Settings (5.4 layout): tabs instead of one long scrolling form. Styles: UI\Xaml\Theme.xaml.
      All x:Name values are used by Show-YumSettings in UI\Dialogs.ps1 (FindName works across tabs). -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

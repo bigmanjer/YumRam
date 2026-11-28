@@ -1,5 +1,30 @@
 # Changelog
 
+# YUMRAM 5.19.0 — ClamAV built in; a new Updates page for programs, drivers and firmware
+
+- **ClamAV is YUMRAM's virus scanner** (user: "go with ClamAV since it's open source"). The Security page has a ClamAV
+  panel: **Install ClamAV** downloads the official Windows build from Cisco Talos' GitHub releases, checks it against
+  the SHA-256 GitHub publishes, and unpacks only the program files (no debug symbols, no installer, no administrator)
+  into YUMRAM's own folder; **Update virus list** runs freshclam into that folder (about 110 MB the first time);
+  **Quick scan** (Downloads, Desktop, Temp, Startup folders and every program that starts with Windows), **Full scan**
+  (every fixed drive) and **Scan a folder…** run with live progress (files checked, what is being scanned) and a
+  **Stop** button. Finds appear in the list with **Move to quarantine**; quarantined files are kept under a name that
+  cannot run and can be **put back** or **deleted for good**. Honest notes stay: ClamAV scans when you ask (no
+  real-time guard on Windows) and independent tests find it catches fewer threats than commercial antivirus.
+- **New Updates page** (user: "we need one for updating programs and drivers and firmware"). One list:
+  program updates (winget; one at a time or **Update all programs** with progress), driver and firmware updates
+  from the hardware makers' catalogue Windows Update uses (read without administrator; installed only the one you
+  pick, Windows asks for permission; firmware warns to plug in the charger), the BIOS / UEFI version and its age with
+  a link to the PC maker's support page (ASUS, Dell, HP, Lenovo, Acer, MSI, Gigabyte, ASRock, Surface, Samsung,
+  Razer), the graphics driver with the chip maker's page, and Windows' own waiting updates (left to Windows Update).
+  Program updates moved here from Security. The page is kept alive like the others.
+- Fixes found by the new tests: lookups that took the first item of an empty list stopped the page in PowerShell's
+  strict mode; a list `.Add()` leaked a number into the scan result.
+- Tests: ClamAvTest (package filter, scan targets, a real scan with a harmless custom signature, quarantine move /
+  put back / delete), UpdatesTest (rows for driver / firmware / BIOS / graphics / Windows, maker links, the install
+  script refuses anything but update IDs, live read-only lookups); the UI test scans a folder with ClamAV, quarantines
+  the find, and opens the Updates page.
+
 # YUMRAM 5.18.2 — Pages keep working when you leave them; one loading bar, one scan button
 
 - **Pages no longer reset** (user: "when you click off a page in the middle of a task the screen resets"). Disk
