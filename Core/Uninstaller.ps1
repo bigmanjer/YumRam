@@ -45,6 +45,114 @@ function Get-YumProgramAdvice {
     return @{Advice='Your call';Why='Remove it if you no longer use it. Its own uninstaller runs, and YUMRAM then looks for what it left behind.'}
 }
 
+#------------------------------------------------------------------ 5.18.1: what is this program?
+# User: "explain each item, or a quick Google search, so the user can read what the program is and decide without
+# researching themselves". Offline first (the program's own file description + a plain category), and on request a
+# short Wikipedia summary (only the program's name is sent) or a web search in the browser.
+$script:YumProgramKinds=@(
+    @{M='(?i)visual c\+\+|redistributable|\.net (runtime|desktop runtime|framework)|microsoft \.net|directx|java\(tm\)|\bjava\b.*(update|runtime)|webview2|windows app sdk|vc_?redist|runtime';K='Runtime';T='A building block other programs need to run (a "runtime"). You never open it yourself - removing it can stop games or apps from starting.'}
+    @{M='(?i)\b(sdk|development kit|git\b|github desktop|visual studio|vs ?code|python \d|node\.js|nodejs|jdk|android studio|docker|wsl|cmake|msys|mingw|powershell \d)';K='Developer tool';T='A tool for writing or building software. If you do not program, you probably do not need it.'}
+    @{M='(?i)driver|chipset|realtek|nvidia|amd software|radeon|intel\(r\)|intel .*(management|graphics|serial|rapid)|synaptics|elan|dolby|waves|bluetooth|wi-?fi|ethernet|touchpad|firmware|armoury|myasus|asus|lenovo vantage|hp (support|smart)|dell (update|supportassist)|logitech|g hub|razer|corsair|icue|steelseries';K='Hardware';T='Software for a part of your PC (graphics, sound, network, keyboard, mouse, laptop controls). Removing it can switch features off.'}
+    @{M='(?i)^steam\b|epic games launcher|battle\.net|ea app|origin|ubisoft connect|uplay|gog galaxy|riot client|rockstar games launcher|xbox app|overwolf|curseforge|itch|playnite|amazon games';K='Game launcher';T='A game store / launcher: it installs, updates and starts games. Removing it can also remove or break the games it manages.'}
+    @{M='(?i)riot games|valve|epic games|ubisoft|electronic arts|blizzard|activision|rockstar|bethesda|cd projekt|mojang|roblox|bandai|capcom|square enix|sega|2k|bungie|respawn|ea sports|\bgame\b|league of legends|valorant|fortnite|minecraft|teamfight|counter-strike|genshin|overwatch';K='Game';T='A game.'}
+    @{M='(?i)google chrome|mozilla firefox|microsoft edge|brave|opera( gx)?|vivaldi|waterfox|librewolf|tor browser|chromium';K='Web browser';T='A web browser.'}
+    @{M='(?i)discord|teams|zoom|skype|slack|whatsapp|telegram|signal|messenger|teamspeak|mumble|element';K='Chat / calls';T='A chat, voice or video-call app.'}
+    @{M='(?i)\bvlc\b|spotify|itunes|obs studio|audacity|k-lite|ffmpeg|handbrake|media player|potplayer|mpc-hc|winamp|foobar|plex|kodi|davinci|premiere|after effects|photoshop|lightroom|gimp|krita|paint\.net|blender|clipchamp|capcut';K='Media / creative';T='An app for music, video, photos or recording.'}
+    @{M='(?i)microsoft (office|365)|word|excel|powerpoint|outlook|onenote|libreoffice|openoffice|wps office|adobe acrobat|acrobat reader|foxit|notepad\+\+|sumatra|thunderbird';K='Office / documents';T='An app for documents, PDFs or e-mail.'}
+    @{M='(?i)onedrive|dropbox|google drive|icloud|mega(sync)?|box drive|pcloud|nextcloud|syncthing|backblaze|macrium|acronis|veeam';K='Cloud / backup';T='Syncs or backs up your files. Make sure your files are safe elsewhere before removing it.'}
+    @{M='(?i)vpn|wireguard|openvpn|tailscale|zerotier|antivirus|anti-virus|malwarebytes|bitdefender|norton|mcafee|kaspersky|eset|avast|avg|sophos|webroot|hitmanpro|emsisoft';K='Security / VPN';T='Security software or a VPN. If it is your antivirus, make sure another one protects you after removing it.'}
+    @{M='(?i)iobit|advanced systemcare|driver booster|smart defrag|ccleaner|wise (care|disk|registry)|glary|auslogics|ashampoo winoptimizer|avast cleanup|razer cortex|pc manager|reimage|restoro|outbyte|driver easy|drivermax|slimware';K='PC cleaner / optimizer';T='A PC cleaner or optimizer. YUMRAM already does these jobs; several of these tools bundle extra software or push paid upgrades.'}
+    @{M='(?i)7-zip|winrar|peazip|bandizip|cpu-z|gpu-z|hwinfo|hwmonitor|afterburner|rivatuner|crystaldisk|throttlestop|winDirStat|wiztree|treesize|everything|powertoys|autohotkey|sharex|greenshot|lightshot|teamviewer|anydesk|rustdesk|putty|winscp|filezilla|qbittorrent|utorrent|idm|internet download manager|revo|geek uninstaller|bulk crap';K='Utility';T='A small tool (zip files, system info, screenshots, remote access, downloads...).'}
+)
+
+function Get-YumProgramKind {
+    param([string]$Name,[string]$Publisher)
+    $t=('{0} {1}' -f $Name,$Publisher)
+    foreach($k in $script:YumProgramKinds){ if($t -match $k.M){ return [pscustomobject]@{Kind=$k.K;Text=$k.T} } }
+    return $null
+}
+
+function Get-YumProgramMainExe {
+    # The program's own .exe: its icon file if that is an .exe, else an .exe in its folder named like the program.
+    param($Program)
+    $icon=[Environment]::ExpandEnvironmentVariables([string]$Program.DisplayIcon).Trim('"')
+    if($icon -match '\.exe$' -and [IO.File]::Exists($icon) -and $icon -notmatch '(?i)\\(unins\w*|uninstall\w*|setup|installer)\.exe$'){ return $icon }
+    $loc=[string]$Program.InstallLocation
+    if($loc -and [IO.Directory]::Exists($loc)){
+        try{
+            $exes=@([IO.Directory]::GetFiles($loc,'*.exe') | Where-Object { [IO.Path]::GetFileName($_) -notmatch '(?i)^(unins|uninstall|setup|update|updater|crash|helper)' })
+            $clean=(ConvertTo-YumCleanProgramName ([string]$Program.Name)) -replace '\s',''
+            $best=$exes | Where-Object { ([IO.Path]::GetFileNameWithoutExtension($_)) -like ('*{0}*' -f $clean.Substring(0,[Math]::Min(6,$clean.Length))) } | Select-Object -First 1
+            if($best){ return $best }; if($exes.Count -eq 1){ return $exes[0] }
+        }catch{}
+    }
+    return ''
+}
+
+function Get-YumProgramDescription {
+    # Offline, instant: what the program is, in plain words.
+    param($Program)
+    $name=[string]$Program.Name; $pub=[string]$Program.Publisher
+    if([string]$Program.Kind -eq 'Store'){ $kind=Get-YumProgramKind -Name $name -Publisher $pub; return ('A Microsoft Store app{0}. {1}' -f $(if($pub){' from '+$pub}else{''}),$(if($kind){$kind.Text}else{'You can get it back from the Store any time.'})) }
+    $parts=@()
+    $exe=Get-YumProgramMainExe -Program $Program
+    $fileDesc=''
+    if($exe){ try{ $vi=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe); $fileDesc=([string]$vi.FileDescription).Trim() }catch{} }
+    $known=$null; try{ if(Get-Command Get-YumKnownApp -ErrorAction SilentlyContinue){ $known=Get-YumKnownApp -Name $(if($exe){[IO.Path]::GetFileNameWithoutExtension($exe)}else{$name}) -Path $exe -Publisher $pub -DisplayName $name } }catch{}
+    if($null -ne $known -and [string]$known.What){ $parts+=('{0}: {1}' -f $known.Label,$known.What) }
+    elseif($fileDesc -and $fileDesc -ne $name -and $fileDesc.Length -gt 3 -and $fileDesc -notmatch '^(?i)(setup|installer|launcher|application)$'){ $parts+=('Its program file calls itself "{0}".' -f $fileDesc) }
+    $kind=Get-YumProgramKind -Name $name -Publisher $pub
+    if($kind){ $parts+=$kind.Text }
+    if($pub){ $parts+=('Made by {0}.' -f $pub.Trim().TrimEnd('.')) }
+    if(-not $parts.Count){ $parts+='YUMRAM has no description for this one - use "Look it up" or "Search the web".' }
+    return ($parts -join ' ')
+}
+
+function Get-YumProgramInfoCachePath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'program-info-cache.json') }
+
+function Get-YumProgramOnlineSummary {
+    # A short Wikipedia summary - only the program's name goes out, only when you ask. The article must really be
+    # about this program (its name's words in the title), otherwise nothing is shown. Cached for 30 days.
+    param([string]$Name,[string]$Publisher='')
+    $clean=((ConvertTo-YumCleanProgramName $Name) -replace '\s+v?\d[\w\.\-]*$','').Trim()   # no version numbers ("CurseForge 1.328.0-43478")
+    if(-not $clean -or $clean.Length -lt 2){ return [pscustomobject]@{Ok=$false;Text='No name to look up.';Url='';Title=''} }
+    $cachePath=Get-YumProgramInfoCachePath; $cache=@{}
+    try{ if([IO.File]::Exists($cachePath)){ $j=Get-Content -LiteralPath $cachePath -Raw | ConvertFrom-Json; foreach($p in $j.PSObject.Properties){ $cache[$p.Name]=$p.Value } } }catch{}
+    $key=$clean.ToLowerInvariant()
+    if($cache.ContainsKey($key)){ $c=$cache[$key]; try{ if(((Get-Date)-[datetime]$c.At).TotalDays -lt 30){ return [pscustomobject]@{Ok=[bool]$c.Ok;Text=[string]$c.Text;Url=[string]$c.Url;Title=[string]$c.Title} } }catch{} }
+    $result=[pscustomobject]@{Ok=$false;Text=('Wikipedia has no article that is clearly about "{0}". Try "Search the web".' -f $clean);Url='';Title=''}
+    try{
+        [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+        $headers=@{'User-Agent'='YUMRAM-PC-care/5.18'}
+        $words=@(($clean.ToLowerInvariant() -split '[^a-z0-9]+') | Where-Object { $_.Length -ge 2 -and $_ -notin 'the','for','and','x64','x86','bit','64','32' })
+        foreach($q in @($(if($Publisher){'{0} {1} software' -f $clean,(ConvertTo-YumCleanPublisher $Publisher)}),('{0} software' -f $clean),$clean) | Where-Object { $_ }){
+            $u='https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=5&format=json&srsearch='+[uri]::EscapeDataString($q)
+            $s=Invoke-RestMethod -Uri $u -Headers $headers -TimeoutSec 8 -UseBasicParsing
+            foreach($hit in @($s.query.search)){
+                $title=[string]$hit.title; $tl=$title.ToLowerInvariant()
+                $hits=@($words | Where-Object { $tl -match ('\b{0}\b' -f [regex]::Escape($_)) }).Count
+                if($words.Count -and ($hits / $words.Count) -ge 0.6 -and $tl -notmatch '\(disambiguation\)|^list of'){
+                    $sum=Invoke-RestMethod -Uri ('https://en.wikipedia.org/api/rest_v1/page/summary/'+[uri]::EscapeDataString($title.Replace(' ','_'))) -Headers $headers -TimeoutSec 8 -UseBasicParsing
+                    if([string]$sum.type -eq 'disambiguation' -or -not [string]$sum.extract){ continue }
+                    $sent=@([regex]::Split([string]$sum.extract,'(?<=[.!?])\s+') | Select-Object -First 3) -join ' '
+                    if($sent.Length -gt 520){ $sent=$sent.Substring(0,517)+'...' }
+                    $result=[pscustomobject]@{Ok=$true;Text=$sent;Url=[string]$sum.content_urls.desktop.page;Title=$title}
+                    break
+                }
+            }
+            if($result.Ok){ break }
+        }
+    }catch{ return [pscustomobject]@{Ok=$false;Text=('Could not reach Wikipedia ({0}).' -f $_.Exception.Message);Url='';Title=''} }
+    try{ $cache[$key]=@{Ok=$result.Ok;Text=$result.Text;Url=$result.Url;Title=$result.Title;At=(Get-Date).ToString('o')}; ($cache | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $cachePath -Encoding UTF8 }catch{}
+    return $result
+}
+
+function Get-YumProgramSearchUrl {
+    param([string]$Name,[string]$Publisher='')
+    $q=('{0} {1} what is it, is it safe to uninstall' -f ((ConvertTo-YumCleanProgramName $Name) -replace '\s+v?\d[\w\.\-]*$',''),(ConvertTo-YumCleanPublisher $Publisher)).Replace('  ',' ')
+    return ('https://duckduckgo.com/?q={0}' -f [uri]::EscapeDataString($q))
+}
+
 function Get-YumMsiProductState {
     # 5.18.0: Windows Installer's own answer for a product code: 5 = installed; anything else = not installed (an
     # entry in the list without the program behind it). $null when Windows Installer cannot be asked.

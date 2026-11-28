@@ -121,6 +121,11 @@ try{
     foreach($k in $k1,$k2){ Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
+# 5.18.1: what is it? (offline, plain words)
+Assert-That ((Get-YumProgramKind 'League of Legends' 'Riot Games, Inc').Kind -eq 'Game' -and (Get-YumProgramKind 'Steam' 'Valve Corporation').Kind -eq 'Game launcher' -and (Get-YumProgramKind 'Microsoft Visual C++ 2015-2022 Redistributable (x64)' 'Microsoft Corporation').Kind -eq 'Runtime' -and (Get-YumProgramKind 'Discord' 'Discord Inc.').Kind -eq 'Chat / calls' -and (Get-YumProgramKind 'Advanced SystemCare' 'IObit').Kind -eq 'PC cleaner / optimizer') 'Programs get a plain category (game, launcher, runtime, chat, cleaner).'
+$d=Get-YumProgramDescription -Program ([pscustomobject]@{Name='Google Chrome';Publisher='Google LLC';Kind='Desktop';DisplayIcon='';InstallLocation=''})
+Assert-That ($d -match 'web browser' -and $d -match 'Google LLC\.' -and $d -notmatch '\.\.') ('Description in plain words: {0}' -f $d)
+Assert-That ((Get-YumProgramSearchUrl 'CurseForge 1.328.0-43478' 'Overwolf') -match '^https://duckduckgo\.com/\?q=CurseForge%20Overwolf') 'Web search uses the name without the version number.'
 $ux=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Uninstaller.xaml')); $mx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\MainWindow.xaml'))
 Assert-That ($mx -match 'x:Name="Uninstaller"' -and $ux -match 'x:Name="RemoveLeftovers"') 'Sidebar button and leftovers panel exist.'
 Write-Host ('UninstallerTest passed. {0} programs listed in {1} ms; fake program uninstalled, leftovers found, removed and restorable.' -f $all.Count,$ms)

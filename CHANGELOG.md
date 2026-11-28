@@ -1,5 +1,15 @@
 # Changelog
 
+# YUMRAM 5.18.1 — Uninstall explains every program
+
+- **What is it?** (user: "explain each item, or a quick Google search, so the user can decide without researching").
+  Every program in Uninstall programs now says in plain words what it is - its own file description plus a category
+  (game, game launcher, runtime other programs need, hardware software, browser, chat, PC cleaner...) and who makes
+  it - before our advice. **Look it up** shows a short Wikipedia summary right in the panel (only the program's name
+  is sent, only when you click; the article must clearly be about that program, otherwise YUMRAM says so; cached 30
+  days; follows the online-research setting). **Search the web ›** opens a search in your browser.
+- Tests: categories and descriptions; the UI test looks up League of Legends and shows the summary.
+
 # YUMRAM 5.18.0 — Security page, better uninstall, disk cleanup without Windows' tools, much more Windows bloat
 
 - **New page: Security** (sidebar). Reads the protection you have - **any** antivirus (Bitdefender, ESET, Norton… via

@@ -16,7 +16,7 @@ $tmp=Join-Path $env:TEMP ('yum-full-'+[guid]::NewGuid().ToString('N'));New-Item 
 Get-ChildItem $Root -Filter *.json | Copy-Item -Destination $tmp
 $script:Yum.ConfigDirectory=$tmp;$script:Yum.ConfigFile=(Join-Path $tmp 'config.json');$script:Yum.Config.LogFileName=(Join-Path $tmp 'probe.log')
 $script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false
-$script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0
+$script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0;$script:WaitL=0
 function Check([bool]$c,[string]$m){ if($c){$script:R.Add("PASS  $m")}else{$script:R.Add("FAIL  $m");$script:Fails++} }
 function Note([string]$m){ $script:R.Add("      $m") }
 function Click($b){ $b.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent))) }
@@ -99,7 +99,11 @@ $script:Steps=@(
  # 5.17.0: Uninstall programs - list, details, search, sort (nothing is uninstalled here).
  { Go 'Uninstaller' }, { }, { },
  { $w=PW 'Uninstaller'; $st=$w.Tag; Check ($null -ne $w -and $script:Yum.CurrentPage -eq 'Uninstaller') 'Uninstall programs page open'; Check (@($st.Shown).Count -ge 10) ("Installed programs listed: {0} ({1})" -f @($st.Shown).Count,$st.Ui.SumCount.Text); $st.Ui.Items.SelectedIndex=0; Check ($st.Ui.ExplainBody.Visibility -eq 'Visible' -and $st.Ui.ExplainTitle.Text -ne 'Click a program') ("Program explained: {0}" -f $st.Ui.ExplainTitle.Text); Check (@($st.All | Where-Object { $_.Kind -eq 'Store' }).Count -ge 1) 'Store apps merged in'; $st.Ui.Search.Text='zzqqxx-nothing'; Check (@($st.Shown).Count -eq 0) 'Search filters the list'; $st.Ui.Search.Text=''; $st.Ui.SortBy.SelectedIndex=1; $names=@($st.Shown | Select-Object -First 5 | ForEach-Object Name); Check (($names -join '|') -eq ((@($names | Sort-Object)) -join '|')) 'Sort by name'; $st.Ui.SortBy.SelectedIndex=0; Shot 'p-uninstall' },
- # 5.18.0: Security - checks, threat check and app updates load in the background; a row explains itself.
+ # 5.18.1: what is it? - plain description at once, Wikipedia summary on "Look it up".
+ { Go 'Uninstaller' }, { },
+ { $st=(PW 'Uninstaller').Tag; $lol=@($st.Ui.Items.ItemsSource | Where-Object { $_.Name -eq 'League of Legends' })[0]; if($lol){ $st.Ui.Items.SelectedItem=$lol }else{ $st.Ui.Items.SelectedIndex=0 }; Check ($st.Ui.ExplainAdvice.Text -match 'Our advice:' -and $st.Ui.ExplainAdvice.Text.Length -gt 40) ("Program described: {0}" -f ($st.Ui.ExplainAdvice.Text -split "`n")[0]); Start-YumProgramLookup -State $st },
+ { $st=(PW 'Uninstaller').Tag; if($st.Ui.OnlineText.Text -eq 'Looking it up…' -and $script:WaitL++ -lt 20){ $script:I-- } },
+ { $st=(PW 'Uninstaller').Tag; Check ($st.Ui.OnlineText.Visibility -eq 'Visible' -and $st.Ui.OnlineText.Text.Length -gt 20 -and $st.Ui.OnlineText.Text -ne 'Looking it up…') ("Look it up: {0}" -f $st.Ui.OnlineText.Text.Substring(0,[Math]::Min(90,$st.Ui.OnlineText.Text.Length))); Shot 'p-uninstall-lookup' }, # 5.18.0: Security - checks, threat check and app updates load in the background; a row explains itself.
  { Go 'Security' }, { },
  { $t=(PW 'Security').Tag; if(($null -eq $t['ThreatDone'] -or @($t.Checks).Count -eq 0) -and $script:WaitS++ -lt 30){ $script:I-- } },
  { $w=PW 'Security'; $st=$w.Tag; Check ($null -ne $w -and $script:Yum.CurrentPage -eq 'Security') 'Security page open'; Check (@($st.Checks).Count -ge 6 -and @($st.Ui.Items.ItemsSource).Count -ge 7) ("Security checks listed: {0} rows, protection '{1}', threat check '{2}'" -f @($st.Ui.Items.ItemsSource).Count,$st.Ui.SumState.Text,$st.Ui.SumThreat.Text); $st.Ui.Items.SelectedIndex=0; Check ($st.Ui.ExplainTitle.Text -ne 'Click a line') ("Security row explained: {0}" -f $st.Ui.ExplainTitle.Text) },

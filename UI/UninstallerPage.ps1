@@ -80,7 +80,11 @@ function Update-YumUninstallExplanation {
     $extra=@()
     if([string]$p.SizeText -ne '—'){ $extra+=('Uses {0}.' -f $p.SizeText) }
     if([string]$p.DateText -ne '—'){ $extra+=('Installed {0}.' -f $p.DateText) }
-    $ui.ExplainAdvice.Text=('{0}{1}{2}' -f ([string]$p.Why),$(if($extra.Count){[Environment]::NewLine+[Environment]::NewLine}else{''}),($extra -join ' '))
+    # 5.18.1: what it is, in plain words (offline, instant), then our advice.
+    if(-not ($p.PSObject.Properties['DescText'])){ $d=''; try{ $d=Get-YumProgramDescription -Program $p }catch{}; $p | Add-Member -NotePropertyName DescText -NotePropertyValue $d -Force }
+    $nl=[Environment]::NewLine
+    $ui.ExplainAdvice.Text=('{0}{1}{1}Our advice: {2}{3}' -f [string]$p.DescText,$nl,([string]$p.Why),$(if($extra.Count){$nl+$nl+($extra -join ' ')}else{''}))
+    $ui.OnlineText.Visibility='Collapsed'; $ui.OnlineSource.Visibility='Collapsed'; $ui.LookUp.IsEnabled=$true
     $loc=[string]$p.InstallLocation
     $ui.ExplainPath.Text=if($loc){$loc}elseif([string]$p.UninstallString){'Its uninstaller: '+[string]$p.UninstallString}else{'Windows did not record where it is installed.'}
     $ui.OpenLocation.IsEnabled=($loc -and [IO.Directory]::Exists($loc))
@@ -267,15 +271,40 @@ function Start-YumLeftoverRemoval {
     $t.Start()
 }
 
+function Start-YumProgramLookup {
+    # 5.18.1: a short Wikipedia summary of the selected program, read in the background (only its name is sent).
+    param([hashtable]$State)
+    $ui=$State.Ui; $p=$ui.Items.SelectedItem; if($null -eq $p){return}
+    if(-not [bool]$script:Yum.Config['EnableOnlineResearch']){ $ui.OnlineText.Text='Online lookups are off (Settings > Intelligence > online research). "Search the web" still works.'; $ui.OnlineText.Visibility='Visible'; return }
+    $ui.LookUp.IsEnabled=$false; $ui.OnlineText.Text='Looking it up…'; $ui.OnlineText.Visibility='Visible'; $ui.OnlineSource.Visibility='Collapsed'
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,$Y,[string]$N,[string]$Pub) foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Uninstaller.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; Get-YumProgramOnlineSummary -Name $N -Publisher $Pub }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument([string]$p.Name).AddArgument([string]$p.Publisher)
+    $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State;Program=$p}
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(200); $t.Tag=$job
+    $t.Add_Tick({param($s,$e)
+        $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
+        $r=$null; try{ $r=@($j.Ps.EndInvoke($j.Handle))[0] }catch{}; try{$j.Ps.Dispose()}catch{}
+        $ui=$j.State.Ui; $ui.LookUp.IsEnabled=$true
+        if($ui.Items.SelectedItem -ne $j.Program){ return }   # you picked another program meanwhile
+        if($null -eq $r){ $ui.OnlineText.Text='The lookup did not work - try "Search the web".'; return }
+        $ui.OnlineText.Text=[string]$r.Text
+        if($r.Ok -and [string]$r.Url){ $ui.OnlineSource.Text=('Source: Wikipedia - {0} ›' -f $r.Title); $ui.OnlineSource.ToolTip=[string]$r.Url; $ui.OnlineSource.Visibility='Visible' }
+    })
+    $t.Start()
+}
+
 function Show-YumUninstaller {
     try {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Uninstaller.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History'){ $ui[$n]=$window.FindName($n) }
+        foreach($n in 'Items','Reload','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History','LookUp','WebSearch','OnlineText','OnlineSource'){ $ui[$n]=$window.FindName($n) }
         $state=@{Window=$window;Ui=$ui;All=@();Shown=@();Busy=$false;Current=$null;WaitTimer=$null;Leftovers=@();LeftProgram=$null}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','Search','SortBy','Uninstall','OpenLocation','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','Search','SortBy','Uninstall','OpenLocation','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','LookUp','WebSearch','OnlineSource'){ $ui[$c].Tag=$state }
+        $ui.WebSearch.Add_Click({param($s,$e) try{ $p=$s.Tag.Ui.Items.SelectedItem; if($p){ Start-Process (Get-YumProgramSearchUrl -Name ([string]$p.Name) -Publisher ([string]$p.Publisher)) } }catch{} })
+        $ui.OnlineSource.Add_MouseLeftButtonUp({param($s,$e) try{ if([string]$s.ToolTip -match '^https://'){ Start-Process ([string]$s.ToolTip) } }catch{} })
+        $ui.LookUp.Add_Click({param($s,$e) try{ Start-YumProgramLookup -State $s.Tag }catch{} })
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: Windows asks before uninstalling "all users" programs' }
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumUninstallExplanation -State $s.Tag }catch{} })
         $ui.Search.Add_TextChanged({param($s,$e) try{ $s.Tag.Ui.SearchHint.Visibility=$(if([string]$s.Text){'Collapsed'}else{'Visible'}); Update-YumUninstallList -State $s.Tag }catch{} })
