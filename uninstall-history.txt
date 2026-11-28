@@ -1,5 +1,0 @@
-YUMRAM uninstall history (newest last)
-
-2026-11-28 13:11	IObit Uninstaller 15 15.6.0.6	uninstalled with its own uninstaller
-2026-11-28 13:12	IObit Uninstaller 15 15.6.0.6	2 leftovers removed (0 kept)
-2026-11-28 13:12	PlayStation(R) PC SDK Runtime 4.00.0015	uninstalled with its own uninstaller

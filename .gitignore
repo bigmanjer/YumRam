@@ -24,3 +24,14 @@ cpu-knowledge.json
 history.json
 windows-bloat-*.json
 disk-cleanup-*.json
+
+# Runtime files YUMRAM writes next to itself when run from the source folder (personal: paths, history)
+disk-cleanup-last.txt
+uninstall-history.txt
+uninstall-last.txt
+disk-usage-last.json
+uninstall-backups/
+clamav/
+windows-bloat-undo.json
+windows-bloat-history.json
+
