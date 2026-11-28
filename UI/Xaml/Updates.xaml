@@ -77,6 +77,16 @@
             <TextBlock x:Name="ExplainAdviceLabel" Text="WHAT SHOULD I DO?" Style="{StaticResource Question}" Visibility="Collapsed"/>
             <TextBlock x:Name="ExplainAdvice" Style="{StaticResource Answer}"/>
             <Button x:Name="Act" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Visibility="Collapsed"/>
+            <!-- 5.19.1 (user: the "Update to" button should turn into a loading bar while it updates) -->
+            <Border x:Name="ActBusy" Visibility="Collapsed" Margin="0,14,0,0" Padding="12,9" CornerRadius="8" Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}" BorderThickness="1">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock x:Name="ActBusyCount" DockPanel.Dock="Right" Text="" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                  <TextBlock x:Name="ActBusyText" Text="Updating…" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <ProgressBar x:Name="ActBusyBar" Margin="0,8,0,0" Maximum="100" IsIndeterminate="True"/>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>

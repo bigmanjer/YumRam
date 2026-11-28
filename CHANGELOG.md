@@ -1,5 +1,16 @@
 # Changelog
 
+# YUMRAM 5.19.1 — The update button becomes a progress bar
+
+- **Updating shows as a loading bar** (user: the "Update to …" button should switch to a loading bar while it
+  updates). On the Updates page the button is replaced, while it works, by a bar that says what is being installed
+  ("Updating FFmpeg to 9.1…"), "n of N" for Update all, and the time so far; the button comes back when it is done.
+  Driver and firmware installs show the same bar.
+- The list marks each program as it goes: **Updating…**, then **Updated ✓** or **Not updated**, and the row keeps its
+  place in the list; the PROGRAMS count only counts what still needs updating.
+- Tests: the UI test simulates an update (nothing is installed) and checks the bar, the count, the row and the button
+  coming back.
+
 # YUMRAM 5.19.0 — ClamAV built in; a new Updates page for programs, drivers and firmware
 
 - **ClamAV is YUMRAM's virus scanner** (user: "go with ClamAV since it's open source"). The Security page has a ClamAV
