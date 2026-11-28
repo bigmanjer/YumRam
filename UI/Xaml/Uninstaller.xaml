@@ -21,7 +21,7 @@
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
         <Button x:Name="History" Content="History" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Everything uninstalled and cleaned up with YUMRAM (uninstall-history.txt)."/>
-            <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource GhostButton}" ToolTip="Read the list of installed programs again."/>
+            <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the list of installed programs again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Uninstall programs" Style="{StaticResource AppTitle}"/>

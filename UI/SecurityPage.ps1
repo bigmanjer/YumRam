@@ -12,9 +12,11 @@ function Start-YumSecurityJob {
         & ([scriptblock]::Create($WorkText)) $Arg
     }.ToString()).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($Work.ToString()).AddArgument($Argument)
     $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State;Done=$Done}
+    $State.Jobs=[int]$State['Jobs']+1   # 5.18.2: the shell shows the page as busy while any job runs
     $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(300); $t.Tag=$job
     $t.Add_Tick({param($s,$e)
         $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
+        $j.State.Jobs=[math]::Max(0,[int]$j.State['Jobs']-1)
         $res=@(); try{ $res=@($j.Ps.EndInvoke($j.Handle)) }catch{ try{Write-YumLogException -Context 'Security background work failed' -Exception $_.Exception}catch{} }
         try{$j.Ps.Dispose()}catch{}
         try{ & $j.Done $j.State $res }catch{ try{Write-YumLogException -Context 'Security page update failed' -Exception $_.Exception}catch{} }
@@ -177,7 +179,7 @@ function Show-YumSecurity {
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
         foreach($n in 'Items','Reload','ClamScan','AdminPill','AdminText','SumState','SumFix','SumThreat','SumUpdates','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Checks=@();Threats=@();Updates=@();ThreatDone=$null;UpdatesDone=$null;UpdatesAvailable=$true;UpdateProc=$null}
+        $state=@{Window=$window;Ui=$ui;Checks=@();Threats=@();Updates=@();ThreatDone=$null;UpdatesDone=$null;UpdatesAvailable=$true;UpdateProc=$null;Jobs=0}
         $window.Tag=$state
         foreach($c in 'Items','Reload','ClamScan','Act','Close'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: a few details are hidden' }
@@ -190,7 +192,7 @@ function Show-YumSecurity {
         $ui.ClamScan.Add_Click({param($s,$e) try{ Start-YumClamScan -State $s.Tag }catch{} })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Start-YumSecurityLoad -State $state
-        if(-not (Enter-YumPage -Key 'Security' -Window $window)){
+        if(-not (Enter-YumPage -Key 'Security' -Window $window -Persistent)){
             $window.Owner=$script:Yum.Window
             [void]$window.ShowDialog()
         }

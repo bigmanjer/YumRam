@@ -1,5 +1,24 @@
 # Changelog
 
+# YUMRAM 5.18.2 — Pages keep working when you leave them; one loading bar, one scan button
+
+- **Pages no longer reset** (user: "when you click off a page in the middle of a task the screen resets"). Disk
+  cleanup, Uninstall programs, Security, Startup apps and Windows bloat now stay alive like Intelligence always did
+  (the Windows 11 "page cache" pattern): a clean, an uninstall, a security check or an app update keeps running while
+  you look at another page, and the page comes back exactly as you left it.
+- **You can see work running elsewhere**: a dot after the page's name in the sidebar (hover it to read what it is
+  doing) and a line with a progress bar above Settings - click it to go back to that page.
+- **One loading bar** (user: "why can't we have all loading bars the same"): every page shows the same bar in the same
+  place - the top of the page - while it works. Every bar in YUMRAM now has the same look (6 px, rounded, accent
+  colour). "Working, length unknown" is now a moving band; before it was a still, half-faded bar that looked frozen.
+- **One scan button, one place** (user: "scan button should be in the same place"): "Check again" / "Run scan" is the
+  right-most button in the page header on every page, with the same style. The Done / Close buttons are gone from
+  pages inside the main window (the sidebar is how you move; on a kept page they would have thrown the page away).
+- **Updater fix**: YUMRAM never updates itself over a git (developer) folder any more - a running copy installed
+  5.18.1 over uncommitted work. Installed copies update as before.
+- Tests: the UI test starts a Security check, leaves for Disk cleanup, checks the page is kept with its dot and
+  sidebar line, comes back to the finished results, and checks the shared bar; the update test covers the git guard.
+
 # YUMRAM 5.18.1 — Uninstall explains every program
 
 - **What is it?** (user: "explain each item, or a quick Google search, so the user can decide without researching").

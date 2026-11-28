@@ -16,12 +16,12 @@
 
     <!-- Header -->
     <DockPanel Margin="0,0,0,12">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,10,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
         <Button x:Name="RestartAdmin" Content="Restart as administrator" Style="{StaticResource GhostButton}" Margin="0,0,8,0" ToolTip="Restarts YUMRAM with administrator rights so Windows' own files (old updates, logs, Windows.old) can be cleaned too. Uses your no-prompt setup if you have one, otherwise Windows asks once."/>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource GhostButton}" ToolTip="Measure every category again."/>
+        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Measure every category again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Disk cleanup" Style="{StaticResource AppTitle}"/>
@@ -33,7 +33,7 @@
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="CAN BE FREED NOW" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumJunk" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="WINDOWS DRIVE FREE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumDrive" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumDriveBar" Height="5" Margin="0,4,0,0" Maximum="100"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="WINDOWS DRIVE FREE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumDrive" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumDriveBar" Margin="0,4,0,0" Maximum="100"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="FREED BY YUMRAM" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumFreed" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0" ToolTip="Once a week YUMRAM removes only the safest leftovers: old temporary files, crash reports and Windows Update downloads older than 10 days. Off until you turn it on.">
         <StackPanel><TextBlock Text="AUTOMATIC WEEKLY CLEAN" Style="{StaticResource StatLabel}"/><CheckBox x:Name="AutoClean" Content="On" Margin="0,8,0,0"/><TextBlock x:Name="AutoLast" Text="" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
@@ -61,7 +61,7 @@
                       <TextBlock x:Name="CleanProgressCount" DockPanel.Dock="Right" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                       <TextBlock x:Name="CleanProgressText" Text="" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <ProgressBar x:Name="CleanProgressBar" Height="5" Margin="0,4,0,0" Maximum="100" Foreground="#A855F7"/>
+                    <ProgressBar x:Name="CleanProgressBar" Margin="0,4,0,0" Maximum="100" Foreground="#A855F7"/>
                   </StackPanel>
                 </Border>
               </DockPanel>

@@ -50,6 +50,9 @@ if($Mode -eq 'auto'){
     "BLOCKIDLE=[$(Get-YumUpdateBlocker)]"
     $script:Yum.Snapshot=[pscustomobject]@{Game=[pscustomobject]@{Detected=$true;ProcessName='testgame';ProcessId=1}}; "BLOCKGAME=[$(Get-YumUpdateBlocker)]"; $script:Yum.Snapshot=$null
     $script:Yum.Config['UpdateAutoInstall']=$false; "AUTOOFF=$(Test-YumAutoUpdateEnabled)"; $script:Yum.Config['UpdateAutoInstall']=$true
+    # 5.18.2: a git (developer) folder is never updated by the updater.
+    $g=Join-Path $env:TEMP ('yum-git-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory (Join-Path $g '.git') -Force | Out-Null
+    "GITBLOCK=$(Test-YumSourceCheckout -Root $g);$(Test-YumSourceCheckout -Root $Installed)"; Remove-Item -LiteralPath $g -Recurse -Force
     $sw=[Diagnostics.Stopwatch]::StartNew(); Start-YumUpdateDownload -Info $i; "STARTMS=$($sw.ElapsedMilliseconds)"
     $d=$null; $t=(Get-Date).AddSeconds(90); while($null -eq $d -and (Get-Date) -lt $t){ Start-Sleep -Milliseconds 300; $d=Receive-YumUpdateDownload }
     "STAGED=$($d.Success)"
@@ -75,6 +78,7 @@ $r=Install-YumUpdate -Info $i -NoRestart
     Assert-That ($o -match 'BLOCKIDLE=\[\]') "Nothing should block an update on an idle PC: $o"
     Assert-That ($o -match 'BLOCKGAME=\[a game is running') "An update must never install while a game runs: $o"
     Assert-That ($o -match 'AUTOOFF=False') "The Settings switch must turn automatic install off: $o"
+    Assert-That ($o -match 'GITBLOCK=True;False') "A git folder must never be updated by the updater (installed copies still are): $o"
     Assert-That ($o -match 'STARTMS=(\d+)' -and [int]$Matches[1] -lt 2000) "The download must run in the background: $o"
     Assert-That ($o -match 'STAGED=True') "Background download + SHA-256 check failed: $o"
     Assert-That ($o -match 'INSTALL=True') "Install did not start: $out"

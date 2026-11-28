@@ -89,13 +89,22 @@ function Invoke-YumApplyStagedUpdate {
     param([Parameter(Mandatory=$true)][string]$Staging,[switch]$NoRestart)
     $exe=Join-Path $Staging 'YUMRAM.exe'
     if(-not (Test-Path -LiteralPath $exe)){throw 'The staged update has no YUMRAM.exe.'}
+    if(Test-YumSourceCheckout){throw 'This YUMRAM runs from a source (git) folder - update it with git; the updater never overwrites it.'}
     $argList=@('--apply-update',('"{0}"' -f $Staging),'--target',('"{0}"' -f [string]$script:Yum.Root),'--wait-pid',[string]$PID)
     if($NoRestart){$argList+='--no-restart'}
     Start-Process -FilePath $exe -ArgumentList $argList -WorkingDirectory $Staging | Out-Null
 }
 
+function Test-YumSourceCheckout {
+    # 5.18.2: YUMRAM running from a developer's git folder must never be overwritten by an update - the release
+    # zip replaced work that was not committed yet. Updates there come from git, not from the updater.
+    param([string]$Root=[string]$script:Yum.Root)
+    try{ return ([bool]$Root -and (Test-Path -LiteralPath (Join-Path $Root '.git'))) }catch{ return $false }
+}
+
 function Test-YumAutoUpdateEnabled {
     # 5.15.3 (user: "whenever an update is available it should get updated"). On unless turned off in Settings.
+    if(Test-YumSourceCheckout){ return $false }
     try{ $v=$script:Yum.Config['UpdateAutoInstall']; return (($null -eq $v) -or [bool]$v) -and [bool]$script:Yum.Config['UpdateCheckEnabled'] }catch{ return $false }
 }
 

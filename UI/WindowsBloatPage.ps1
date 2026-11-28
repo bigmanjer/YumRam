@@ -207,7 +207,7 @@ function Show-YumWindowsBloat {
         $ui.Close.Add_Click({param($s,$e)$s.Tag.Window.Close()})
         Update-YumBloatSettingsList -State $state
         Start-YumBloatScan -State $state
-        if(-not (Enter-YumPage -Key 'WindowsBloat' -Window $window)){
+        if(-not (Enter-YumPage -Key 'WindowsBloat' -Window $window -Persistent)){
             $window.Owner=$script:Yum.Window
             [void]$window.ShowDialog()
         }

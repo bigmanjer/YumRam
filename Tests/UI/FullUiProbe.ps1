@@ -109,6 +109,15 @@ $script:Steps=@(
  { $w=PW 'Security'; $st=$w.Tag; Check ($null -ne $w -and $script:Yum.CurrentPage -eq 'Security') 'Security page open'; Check (@($st.Checks).Count -ge 6 -and @($st.Ui.Items.ItemsSource).Count -ge 7) ("Security checks listed: {0} rows, protection '{1}', threat check '{2}'" -f @($st.Ui.Items.ItemsSource).Count,$st.Ui.SumState.Text,$st.Ui.SumThreat.Text); $st.Ui.Items.SelectedIndex=0; Check ($st.Ui.ExplainTitle.Text -ne 'Click a line') ("Security row explained: {0}" -f $st.Ui.ExplainTitle.Text) },
  { $t=(PW 'Security').Tag; if($null -eq $t['UpdatesDone'] -and $script:WaitU++ -lt 40){ $script:I-- } },
  { $st=(PW 'Security').Tag; Check ([bool]$st.UpdatesDone) ("App updates checked: {0}" -f $st.Ui.SumUpdates.Text); Shot 'p-security' },
+ # 5.18.2 (user: "when you click off a page in the middle of a task the screen resets"): a page keeps its work.
+ { $w=PW 'Security'; $script:SecWin=$w; Check ($w.FindName('Close').Visibility -eq 'Collapsed') 'Hosted page hides its own Close/Done (sidebar navigates)'; Click $w.FindName('Reload'); Update-YumPageBusyUi; Check ([int]$w.Tag.Jobs -gt 0 -and $script:Yum.Ui.PageBusyBar.Visibility -eq 'Visible') ("Shared busy bar shows while Security checks ({0} jobs)" -f [int]$w.Tag.Jobs); Shot 'p-busybar' },
+ { Go 'DiskCleanup' },
+ { Update-YumPageBusyUi; Update-YumSideScanUi; $w=PW 'Security'; Check ([object]::ReferenceEquals($w,$script:SecWin) -and $script:Yum.CurrentPage -eq 'DiskCleanup') 'Security page kept alive while another page is open'
+   $busy=($null -ne (Get-YumPageBusyInfo -Key 'Security')); $lbl=[string]$script:Yum.Ui.Security.Content.Children[1].Text
+   if($busy){ Check ($lbl -match '•$' -and $script:Yum.Ui.SideScanPanel.Visibility -eq 'Visible' -and $script:Yum.Ui.SideScanText.Text -match 'Security') ("Still working out of sight: nav '{0}', sidebar '{1}'" -f $lbl,$script:Yum.Ui.SideScanText.Text); Shot 'p-busy-elsewhere' } else { Note 'Security finished before the check (fast PC) - dot not checked' } },
+ { $t=(PW 'Security').Tag; if((Get-YumPageBusyInfo -Key 'Security') -and $script:WaitS++ -lt 60){ $script:I-- } },
+ { Go 'Security' },
+ { Update-YumPageBusyUi; $w=PW 'Security'; Check ([object]::ReferenceEquals($w,$script:SecWin) -and @($w.Tag.Checks).Count -ge 6 -and [bool]$w.Tag.ThreatDone) 'Back on Security: same page, results kept (work finished in the background)'; Check ($script:Yum.Ui.PageBusyBar.Visibility -eq 'Collapsed' -and $script:Yum.Ui.Security.Content.Children[1].Text -notmatch '•') 'Busy bar and dot gone when idle' },
  { Go 'Intelligence' },
  { }, { },
  { $st=$script:Yum.IntelligenceWindow.Tag; foreach($card in 'ALL ITEMS','PROTECTED','RESOLVED','REVIEW','UNKNOWN','CACHED','ERRORS','RESEARCHING'){ try{ Set-YumIntelligenceFilter -State $st -Name $card; Note ("card {0,-12} -> filter '{1}' | {2}" -f $card,[string]$st.Filter.SelectedItem.Content,$st.ResultCount.Text) }catch{ Check $false "card $card : $($_.Exception.Message)" } }; Check $true 'Intelligence: all cards switch the view' },

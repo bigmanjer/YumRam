@@ -53,7 +53,7 @@ Assert-That ((Resolve-YumRecordLocation -Record ([pscustomobject]@{Source='Proce
 # 5. Wiring.
 $ix=[IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\Intelligence.xaml'))
 foreach($n in 'ActivityCard','ActivityPercent','SelectedAdvice','OpenLocation','SearchOnline'){ Assert-That ($ix -match ('x:Name="{0}"' -f $n)) "Intelligence is missing $n" }
-Assert-That ($ix -match 'x:Name="ActivityProgress"[^>]*Height="14"') 'Scan progress bar is big.'
+Assert-That ($ix -match 'x:Name="ActivityProgress"' -and $ix -notmatch 'x:Name="ActivityProgress"[^>]*Height=') 'Scan progress bar uses the shared look (5.18.2).'
 $mx=[IO.File]::ReadAllText((Join-Path $root 'UI\Xaml\MainWindow.xaml'))
 Assert-That ($mx -match 'x:Name="SideScanPanel"') 'Sidebar shows a running scan on every page.'
 $sc=[IO.File]::ReadAllText((Join-Path $root 'Core\Scanner.ps1'))

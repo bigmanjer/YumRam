@@ -53,11 +53,12 @@ function Start-YumUninstallLoad {
     $ps=[powershell]::Create()
     [void]$ps.AddScript({ param([string]$Root) . (Join-Path $Root 'Core\Uninstaller.ps1'); @(Get-YumStoreApps) }).AddArgument([string]$script:Yum.Root)
     $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State;Keep=$KeepKey}
+    $State.StoreLoading=$true
     $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(250); $t.Tag=$job
     $t.Add_Tick({param($s,$e)
         $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
         $store=@(); try{ $store=@($j.Ps.EndInvoke($j.Handle)) }catch{}; try{$j.Ps.Dispose()}catch{}
-        $st=$j.State
+        $st=$j.State; $st.StoreLoading=$false
         $st.All=@(@($st.All | Where-Object { $_.Kind -ne 'Store' })+@($store | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumUninstallRow $_ }))
         try{ Update-YumUninstallList -State $st -KeepKey ([string]$j.Keep) }catch{}
     })
@@ -321,7 +322,7 @@ function Show-YumUninstaller {
         $ui.OpenBackups.Add_Click({param($s,$e) try{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f (Get-YumUninstallBackupDirectory)) }catch{} })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Start-YumUninstallLoad -State $state
-        if(-not (Enter-YumPage -Key 'Uninstaller' -Window $window)){
+        if(-not (Enter-YumPage -Key 'Uninstaller' -Window $window -Persistent)){
             $window.Owner=$script:Yum.Window
             [void]$window.ShowDialog()
         }

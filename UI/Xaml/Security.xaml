@@ -21,7 +21,7 @@
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
         <Button x:Name="ClamScan" Content="Scan with ClamAV" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Open-source second-opinion scan of your Downloads folder (ClamAV)."/>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource GhostButton}" ToolTip="Run every check and the threat check again."/>
+        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Run every check and the threat check again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Security" Style="{StaticResource AppTitle}"/>

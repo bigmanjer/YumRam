@@ -10,9 +10,11 @@ if(-not (Get-Command Add-YumCompiledType -ErrorAction SilentlyContinue)){ . (Joi
 #  * Blocking pages (everything except Intelligence) used ShowDialog(); their click handlers rely on the
 #    Show-* function staying on the stack. Enter-YumPage keeps that contract with a nested DispatcherFrame
 #    that ends when the user leaves the page.
-#  * Intelligence is persistent: it keeps scanning/researching while you look at other pages and is shown
-#    again instantly when you come back.
-# Leaving a page calls the tool window's Close(), so its Closed handlers (timers etc.) still run.
+#  * Persistent pages keep working while you look at other pages and come back exactly as you left them
+#    (WinUI NavigationCacheMode=Required). 5.18.2: every tool page with background work is persistent - user
+#    report: "when you click off a page in the middle of a task the screen resets".
+# Leaving a blocking page calls the tool window's Close(), so its Closed handlers (timers etc.) still run.
+$script:YumPersistentPages=@('Intelligence','DiskCleanup','Security','Uninstaller','Startup','WindowsBloat')
 
 function Test-YumShellAvailable {
     try{ return ($null -ne $script:Yum.Ui -and $script:Yum.Ui.Contains('PageHost') -and $null -ne $script:Yum.Ui['PageHost'] -and $null -ne $script:Yum.Window -and $script:Yum.Window.IsLoaded) }catch{ return $false }
@@ -53,6 +55,64 @@ function Set-YumHostContent {
         $ui.PageHost.Visibility=[System.Windows.Visibility]::Visible
     }
     try{ $script:Yum.Window.Title=if($Key -eq 'Overview'){'YUMRAM'}else{'YUMRAM - '+(Get-YumPageTitle -Key $Key)} }catch{}
+    try{ Update-YumPageBusyUi }catch{}
+}
+
+function Get-YumPageBusyInfo {
+    # 5.18.2: is this page working in the background? One answer for every page, read from the page's own state
+    # (no page has to report anything new except the counters it already keeps). $null = idle or not open.
+    param([string]$Key)
+    $p=$null; try{ $p=$script:Yum.Pages[$Key] }catch{}
+    if($null -eq $p -or $null -eq $p.Window){ return $null }
+    $st=$p.Window.Tag; if($null -eq $st){ return $null }
+    $v=@{}
+    foreach($n in 'Busy','ResearchBusy','Jobs','StoreLoading','ExtrasPs','Usage','UpdateProc','Progress','Ui','ActivityStatus','ActivityDetail'){
+        try{ $v[$n]=if($st -is [System.Collections.IDictionary]){ $st[$n] }else{ $st.$n } }catch{ $v[$n]=$null }
+    }
+    $proc=$false; try{ $proc=($null -ne $v.UpdateProc -and -not $v.UpdateProc.Proc.HasExited) }catch{}
+    $busy=[bool]$v.Busy -or [bool]$v.ResearchBusy -or ([int]$v.Jobs -gt 0) -or [bool]$v.StoreLoading -or ($null -ne $v.ExtrasPs) -or ($null -ne $v.Usage) -or $proc
+    if(-not $busy){ return $null }
+    $text=''
+    try{ if($null -ne $v.ActivityDetail){ $text=([string]$v.ActivityStatus.Text+' - '+[string]$v.ActivityDetail.Text) } }catch{}
+    if(-not $text){ try{ if($null -ne $v.Ui){ $text=[string]$v.Ui.Details.Text } }catch{} }
+    if($null -ne $v.Usage -and -not ([bool]$v.Busy)){ try{ $text=[string]$v.Ui.UsageStatus.Text }catch{} }
+    $pct=-1.0
+    try{ $pr=$v.Progress; if($null -ne $pr -and -not [bool]$pr.Finished -and [int]$pr.Total -gt 0){ $pct=[math]::Min(99,100.0*([int]$pr.Done+0.15)/[int]$pr.Total) } }catch{}
+    return [pscustomobject]@{Key=$Key;Title=(Get-YumPageTitle -Key $Key);Text=$text;Percent=$pct}
+}
+
+function Update-YumPageBusyUi {
+    # Same loading bar, same place, every page: a strip at the top of the page while the page on screen works;
+    # a dot after the sidebar name of every other page that is still working; the sidebar panel says what.
+    $ui=$script:Yum.Ui; if($null -eq $ui){ return }
+    $cur=[string]$script:Yum.CurrentPage
+    if($null -eq $script:Yum['NavLabels']){ $script:Yum.NavLabels=@{} }
+    $other=$null
+    foreach($k in $script:YumPersistentPages){
+        $info=Get-YumPageBusyInfo -Key $k
+        if($k -eq $cur){
+            $bar=$ui['PageBusyBar']
+            if($null -ne $bar){
+                if($null -eq $info){ if($bar.Visibility -ne 'Collapsed'){ $bar.Visibility='Collapsed' } }
+                else{
+                    $bar.Visibility='Visible'
+                    if($info.Percent -ge 0){ $bar.IsIndeterminate=$false; $bar.Value=$info.Percent }else{ if(-not $bar.IsIndeterminate){ $bar.IsIndeterminate=$true } }
+                }
+            }
+        } elseif($null -ne $info -and $null -eq $other -and $k -ne 'Intelligence'){ $other=$info }
+        # Dot after the page name while it works out of sight.
+        try{
+            $b=$ui[$k]; if($null -eq $b){ continue }
+            $lbl=$b.Content.Children[1]
+            if(-not $script:Yum.NavLabels.ContainsKey($k)){ $script:Yum.NavLabels[$k]=[string]$lbl.Text }
+            $want=if($null -ne $info -and $k -ne $cur){ $script:Yum.NavLabels[$k]+'  •' }else{ $script:Yum.NavLabels[$k] }
+            if($lbl.Text -ne $want){ $lbl.Text=$want }
+            if($null -eq $script:Yum['NavTips']){ $script:Yum.NavTips=@{} }
+            if(-not $script:Yum.NavTips.ContainsKey($k)){ $script:Yum.NavTips[$k]=$b.ToolTip }
+            $b.ToolTip=if($null -ne $info -and $k -ne $cur){ '{0} is still working: {1}' -f $info.Title,$info.Text }else{ $script:Yum.NavTips[$k] }
+        }catch{}
+    }
+    $script:Yum.SideTaskOther=$other
 }
 
 function Enter-YumPage {
@@ -68,6 +128,9 @@ function Enter-YumPage {
             foreach($rk in @($Window.Resources.Keys)){ if(-not $content.Resources.Contains($rk)){ $content.Resources[$rk]=$Window.Resources[$rk] } }
         }
     }catch{}
+    # 5.18.2: inside the main window the sidebar is how you leave a page, so the page's own Close / Done button
+    # is hidden (on a persistent page it would also throw away the page and any work it is doing).
+    try{ $cb=$Window.FindName('Close'); if($null -ne $cb){ $cb.Visibility=[System.Windows.Visibility]::Collapsed } }catch{}
     $entry=@{Key=$Key;Window=$Window;Content=$content;Persistent=[bool]$Persistent;Leaving=$false;Frame=$null}
     $script:Yum.Pages[$Key]=$entry
     $Window.Add_Closed({param($s,$e)
@@ -134,7 +197,7 @@ function Open-YumPage {
             if($next -eq 'Overview'){ Set-YumHostContent -Key 'Overview' -Content $null; break }
             $cached=$script:Yum.Pages[$next]
             if($null -ne $cached -and [bool]$cached.Persistent){ Set-YumHostContent -Key $next -Content $cached.Content; break }
-            $isPersistent=($next -eq 'Intelligence')
+            $isPersistent=($next -in $script:YumPersistentPages)
             Invoke-YumPageFunction -Key $next
             if($isPersistent){ break }
             # A blocking page just ended: go where the user asked, or back to Overview.
@@ -190,7 +253,18 @@ function Update-YumSideScanUi {
         $ui=$script:Yum.Ui;if($null -eq $ui['SideScanPanel']){return}
         $st=$null;try{ if(Test-YumPageAlive -Window $script:Yum.IntelligenceWindow){ $st=$script:Yum.IntelligenceWindow.Tag } }catch{}
         $scanning=($null -ne $st -and [bool]$st.Busy); $research=($null -ne $st -and [bool]$st.ResearchBusy)
-        if(-not $scanning -and -not $research){ if($ui.SideScanPanel.Visibility -ne 'Collapsed'){$ui.SideScanPanel.Visibility='Collapsed'}; return }
+        if(-not $scanning -and -not $research){
+            # 5.18.2: any other page still working out of sight (disk clean, uninstall, security check...).
+            $o=$script:Yum['SideTaskOther']
+            if($null -eq $o){ if($ui.SideScanPanel.Visibility -ne 'Collapsed'){$ui.SideScanPanel.Visibility='Collapsed'}; return }
+            $script:Yum.SideTaskKey=[string]$o.Key
+            $ui.SideScanPanel.Visibility='Visible'
+            $ui.SideScanText.Text=('⏳ {0}: {1}' -f $o.Title,$(if([string]$o.Text){[string]$o.Text}else{'working…'}))
+            $ui.SideScanText.ToolTip=[string]$o.Text
+            if($o.Percent -ge 0){ $ui.SideScanBar.IsIndeterminate=$false; $ui.SideScanBar.Value=$o.Percent }else{ $ui.SideScanBar.IsIndeterminate=$true }
+            return
+        }
+        $script:Yum.SideTaskKey='Intelligence'
         if(((Get-Date)-[datetime]$script:Yum['LastSideScanRead']).TotalSeconds -lt 1){return}
         $script:Yum['LastSideScanRead']=Get-Date
         $ui.SideScanPanel.Visibility='Visible'
@@ -253,6 +327,12 @@ function Initialize-YumShell {
     }catch{}
     Set-YumSidebarCompact -Compact $false
     Update-YumNavSelection -Key 'Overview'
+    # 5.18.2: busy bar / sidebar dots follow page work quickly (cheap: reads a few flags).
+    try{
+        $bt=New-Object System.Windows.Threading.DispatcherTimer; $bt.Interval=[TimeSpan]::FromMilliseconds(400)
+        $bt.Add_Tick({ try{ if($script:Yum.Window.IsVisible){ Update-YumPageBusyUi; Update-YumSideScanUi } }catch{} })
+        $script:Yum.BusyTimer=$bt; $bt.Start()
+    }catch{}
 }
 
 # ---------------------------------------------------------------- global hotkey (Mem Reduct parity)

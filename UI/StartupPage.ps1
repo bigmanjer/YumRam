@@ -112,7 +112,7 @@ function Show-YumStartupApps {
         $ui.Close.Add_Click({param($s,$e)$s.Tag.Window.Close()})
         Update-YumStartupList -State $state
         Start-YumStartupExtras -State $state
-        if(-not (Enter-YumPage -Key 'Startup' -Window $window)){
+        if(-not (Enter-YumPage -Key 'Startup' -Window $window -Persistent)){
             $window.Owner=$script:Yum.Window
             [void]$window.ShowDialog()
         }

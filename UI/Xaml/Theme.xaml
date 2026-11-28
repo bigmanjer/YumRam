@@ -151,6 +151,17 @@
     <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
     <Setter Property="Padding" Value="10,6"/>
   </Style>
+  <!-- 5.18.2: the one "scan / check again" button. Every page has it in the same place: the top-right corner of
+       the page header, always the right-most button there. -->
+  <Style x:Key="ScanButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{StaticResource AccentSoft}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+    <Setter Property="Foreground" Value="{StaticResource Brand}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Padding" Value="14,6"/>
+    <Setter Property="MinWidth" Value="124"/>
+    <Setter Property="Margin" Value="8,0,0,0"/>
+  </Style>
 
   <!-- ===== Text input ===== -->
   <Style TargetType="TextBox">
@@ -249,20 +260,43 @@
   </Style>
 
   <!-- ===== ProgressBar ===== -->
+  <!-- 5.18.2: one look for every loading bar - 6 px, rounded, accent colour. "Working, length unknown" is a
+       moving band (it used to be a still, half-transparent bar that looked frozen). -->
   <Style TargetType="ProgressBar">
-    <Setter Property="Height" Value="8"/>
+    <Setter Property="Height" Value="6"/>
     <Setter Property="Background" Value="{StaticResource Surface2}"/>
     <Setter Property="Foreground" Value="{StaticResource Accent}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Template">
       <Setter.Value><ControlTemplate TargetType="ProgressBar">
-        <Grid>
-          <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4"/>
-          <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left"/>
-          <Border x:Name="Indeterminate" Background="{TemplateBinding Foreground}" CornerRadius="4" Opacity="0.55" Visibility="Collapsed"/>
+        <Grid ClipToBounds="True">
+          <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
+          <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/>
+          <Rectangle x:Name="Indeterminate" RadiusX="3" RadiusY="3" Visibility="Collapsed">
+            <Rectangle.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <LinearGradientBrush.RelativeTransform><TranslateTransform X="-1"/></LinearGradientBrush.RelativeTransform>
+                <GradientStop Color="Transparent" Offset="0.0"/>
+                <GradientStop Color="#C084FC" Offset="0.3"/>
+                <GradientStop Color="#C084FC" Offset="0.7"/>
+                <GradientStop Color="Transparent" Offset="1.0"/>
+              </LinearGradientBrush>
+            </Rectangle.Fill>
+          </Rectangle>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="Indeterminate" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsIndeterminate" Value="True">
+            <Setter TargetName="Indeterminate" Property="Visibility" Value="Visible"/>
+            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+            <Trigger.EnterActions>
+              <BeginStoryboard x:Name="Sweep">
+                <Storyboard RepeatBehavior="Forever">
+                  <DoubleAnimation Storyboard.TargetName="Indeterminate" Storyboard.TargetProperty="(Shape.Fill).(Brush.RelativeTransform).(TranslateTransform.X)" From="-1" To="1" Duration="0:0:1.6"/>
+                </Storyboard>
+              </BeginStoryboard>
+            </Trigger.EnterActions>
+            <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Sweep"/></Trigger.ExitActions>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value>
     </Setter>

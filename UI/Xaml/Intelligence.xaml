@@ -34,8 +34,8 @@
 
     <!-- Header -->
     <DockPanel Margin="0,0,0,12">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button x:Name="Refresh" Content="🔍  RUN SCAN" Style="{StaticResource PrimaryButton}" MinWidth="140" MinHeight="40" Margin="0,0,8,0"
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <Button x:Name="Refresh" Content="🔍  Run scan" Style="{StaticResource ScanButton}"
                 ToolTip="Scan this PC. Known items reuse saved knowledge; unresolved items are researched automatically."/>
         <Button x:Name="RunResearch" Visibility="Collapsed" Content="Automatic research" ToolTip="Automatic research is performed during Run Scan."/>
         <Button x:Name="Close" Content="Close" Style="{StaticResource GhostButton}"/>
@@ -57,7 +57,7 @@
           <TextBlock x:Name="ActivityStatus" Text="READY" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Success}" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock x:Name="ActivityDetail" Grid.Row="1" Text="No scan or research is running." FontSize="14" Foreground="{StaticResource Text}" TextWrapping="Wrap" MaxHeight="44" Margin="0,4,0,8"/>
-        <ProgressBar x:Name="ActivityProgress" Grid.Row="2" Minimum="0" Maximum="100" Value="0" IsIndeterminate="False" Height="14"/>
+        <ProgressBar x:Name="ActivityProgress" Grid.Row="2" Minimum="0" Maximum="100" Value="0" IsIndeterminate="False"/>
       </Grid>
     </Border>
 

@@ -1407,7 +1407,7 @@ function Show-YumIntelligence {
                 if($ctx.Busy -or $ctx.ResearchBusy){return}
                 $ctx.ForceFreshResearch=$false
                 $ctx.Summary.Text='Running Intelligence Scan. Unknown items will be researched automatically as part of this scan.'
-                try{$ctx.ActivityStatus.Text='SCANNING SYSTEM';$ctx.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content='⏳ SCANNING…';$ctx.RunResearch.IsEnabled=$false}catch{}
+                try{$ctx.ActivityStatus.Text='SCANNING SYSTEM';$ctx.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content='⏳ Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
                 Start-YumIntelligenceScanAsync -State $ctx
             } catch { Write-YumLogException -Context 'Manual Intelligence Scan failed' -Exception $_.Exception; $s.Tag.Summary.Text='Intelligence Scan could not start. Check YUMRAM.log.'; $s.Tag.Busy=$false }
         })
@@ -2258,7 +2258,7 @@ function Start-YumIntelligenceScanAsync {
                 $ctx.State.Summary.Text='Intelligence Scan failed — check YUMRAM.log.';$ctx.State.LastScan.Text='Scan failed'
             } finally {
                 $ctx.State.Busy=$false
-                if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true;$ctx.State.Refresh.Content='🔍  RUN SCAN'}
+                if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true;$ctx.State.Refresh.Content='🔍  Run scan'}
                 # Busy is cleared above. Recompute the research-button state now; the scan
                 # completion refresh intentionally ran while Busy=$true and therefore disabled it.
                 # A revision-based refresh may otherwise skip this state transition.
