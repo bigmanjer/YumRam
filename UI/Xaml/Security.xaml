@@ -46,6 +46,11 @@
           <TextBlock FontWeight="SemiBold"><Run Text="ClamAV virus scanner" Foreground="{StaticResource Brand}"/><Run Text="  open source (Cisco Talos) • runs when you ask" Foreground="{StaticResource TextFaint}" FontSize="12" FontWeight="Normal"/></TextBlock>
           <TextBlock x:Name="ClamStatus" Text="Checking…" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/>
           <ProgressBar x:Name="ClamBar" Margin="0,8,0,0" Maximum="100" Visibility="Collapsed"/>
+          <!-- 5.19.2: ClamAV on its own - new downloads are checked, the virus list stays current -->
+          <WrapPanel x:Name="ClamOptions" Margin="0,8,0,0" Visibility="Collapsed">
+            <CheckBox x:Name="ClamWatch" Content="Check new downloads automatically" Margin="0,0,18,0" ToolTip="Every new file in your Downloads folder is scanned by ClamAV a few seconds after it finishes downloading. Each check uses about 1 GB of RAM for half a minute, then gives it back."/>
+            <CheckBox x:Name="ClamAuto" Content="Update the virus list every day" ToolTip="Gets ClamAV's newest virus list once a day in the background (a few MB)."/>
+          </WrapPanel>
         </StackPanel>
         <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="560">
           <Button x:Name="ClamInstall" Content="Install ClamAV" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" ToolTip="Downloads the official Windows build from Cisco's GitHub (about 225 MB, about 130 MB unpacked), checks its SHA-256, then the virus list (about 110 MB). No administrator needed."/>
@@ -66,7 +71,7 @@
           <ListView.View><GridView>
             <GridViewColumn Header="Status" Width="110">
               <GridViewColumn.CellTemplate><DataTemplate>
-                <TextBlock x:Name="St" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Info}"/>
+                <TextBlock x:Name="St" Text="{Binding StateText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Info}"/>
                 <DataTemplate.Triggers>
                   <DataTrigger Binding="{Binding State}" Value="Good"><Setter TargetName="St" Property="Foreground" Value="{StaticResource Success}"/></DataTrigger>
                   <DataTrigger Binding="{Binding State}" Value="Warning"><Setter TargetName="St" Property="Foreground" Value="{StaticResource Warning}"/></DataTrigger>

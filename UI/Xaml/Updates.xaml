@@ -20,7 +20,6 @@
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,12,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
-        <Button x:Name="UpdateAll" Content="Update all programs" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Update every program in the list, one after another, quietly (winget)."/>
         <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Look for program, driver, firmware and Windows updates again."/>
       </StackPanel>
       <StackPanel>
@@ -43,11 +42,25 @@
     <Grid Grid.Row="2">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="360"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,12,0">
+        <DockPanel>
+        <!-- 5.19.2 (user: "ability to update all or selected") -->
+        <DockPanel DockPanel.Dock="Top" Margin="14,10,10,8">
+          <CheckBox x:Name="PickAll" DockPanel.Dock="Right" Content="Select all" VerticalAlignment="Center" Margin="14,0,4,0" ToolTip="Tick every update in the list (click again to untick all)."/>
+          <Button x:Name="UpdatePicked" DockPanel.Dock="Right" Content="Update selected" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" ToolTip="Install the ticked updates: programs one after another (winget), then drivers and firmware together (Windows asks for permission once)."/>
+          <Button x:Name="UpdateAll" DockPanel.Dock="Right" Content="Update all programs" Style="{StaticResource GhostButton}" ToolTip="Update every program in the list, one after another, quietly (winget)."/>
+          <TextBlock Text="UPDATES WAITING" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
+        </DockPanel>
         <ListView x:Name="Items" BorderThickness="0" Background="Transparent" Margin="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListView.View><GridView>
+            <GridViewColumn Header="" Width="40">
+              <GridViewColumn.CellTemplate><DataTemplate>
+                <CheckBox x:Name="Pick" IsChecked="{Binding Selected, Mode=OneWay}" Tag="{Binding Key}" VerticalAlignment="Center"/>
+                <DataTemplate.Triggers><DataTrigger Binding="{Binding Pickable}" Value="False"><Setter TargetName="Pick" Property="Visibility" Value="Hidden"/></DataTrigger></DataTemplate.Triggers>
+              </DataTemplate></GridViewColumn.CellTemplate>
+            </GridViewColumn>
             <GridViewColumn Header="Status" Width="120">
               <GridViewColumn.CellTemplate><DataTemplate>
-                <TextBlock x:Name="St" Text="{Binding StateText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Info}"/>
+                <TextBlock x:Name="St" Text="{Binding StateText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Info}"/>
                 <DataTemplate.Triggers>
                   <DataTrigger Binding="{Binding State}" Value="Good"><Setter TargetName="St" Property="Foreground" Value="{StaticResource Success}"/></DataTrigger>
                   <DataTrigger Binding="{Binding State}" Value="Warning"><Setter TargetName="St" Property="Foreground" Value="{StaticResource Warning}"/></DataTrigger>
@@ -55,7 +68,7 @@
                 </DataTemplate.Triggers>
               </DataTemplate></GridViewColumn.CellTemplate>
             </GridViewColumn>
-            <GridViewColumn Header="What" Width="460">
+            <GridViewColumn Header="What" Width="430">
               <GridViewColumn.CellTemplate><DataTemplate>
                 <StackPanel Margin="0,2">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -66,6 +79,7 @@
             <GridViewColumn Header="Kind" Width="90" DisplayMemberBinding="{Binding Area}"/>
           </GridView></ListView.View>
         </ListView>
+        </DockPanel>
       </Border>
 
       <Border Grid.Column="1" Style="{StaticResource Card}">

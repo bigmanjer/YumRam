@@ -71,6 +71,7 @@ $script:Steps+=@(
  { $st=(PW 'Uninstaller').Tag; if(@($st.Ui.Items.Items).Count){ $st.Ui.Items.SelectedIndex=0 } }, { }, { Save-YumShot 'Uninstaller' },
  { Go 'Security' }, { }, { Hold { $x=(PW 'Security'); (-not $x) -or $null -eq $x.Tag['ThreatDone'] } 40 },
  { $st=(PW 'Security').Tag; if(@($st.Ui.Items.Items).Count){ $st.Ui.Items.SelectedIndex=0 } }, { }, { Save-YumShot 'Security' },
+ { Go 'Health' }, { }, { Hold { $x=(PW 'Health'); (-not $x) -or [bool]$x.Tag['Busy'] } 150 }, { }, { Save-YumShot 'HealthCheck' },
  { Go 'Updates' }, { }, { Hold { $x=(PW 'Updates'); (-not $x) -or $null -eq $x.Tag['AppsDone'] -or $null -eq $x.Tag['DevicesDone'] } 80 },
  { $st=(PW 'Updates').Tag; if(@($st.Ui.Items.Items).Count){ $st.Ui.Items.SelectedIndex=0 } }, { }, { Save-YumShot 'Updates' },
  { Go 'Intelligence' }, { }, { }, { $st=$script:Yum.IntelligenceWindow.Tag; if(@($st.ListView.Items).Count){ $st.ListView.SelectedIndex=0 } }, { Save-YumShot 'Intelligence' },

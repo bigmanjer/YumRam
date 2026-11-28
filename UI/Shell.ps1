@@ -14,7 +14,7 @@ if(-not (Get-Command Add-YumCompiledType -ErrorAction SilentlyContinue)){ . (Joi
 #    (WinUI NavigationCacheMode=Required). 5.18.2: every tool page with background work is persistent - user
 #    report: "when you click off a page in the middle of a task the screen resets".
 # Leaving a blocking page calls the tool window's Close(), so its Closed handlers (timers etc.) still run.
-$script:YumPersistentPages=@('Intelligence','DiskCleanup','Security','Updates','Uninstaller','Startup','WindowsBloat')
+$script:YumPersistentPages=@('Health','Intelligence','DiskCleanup','Security','Updates','Uninstaller','Startup','WindowsBloat')
 
 function Test-YumShellAvailable {
     try{ return ($null -ne $script:Yum.Ui -and $script:Yum.Ui.Contains('PageHost') -and $null -ne $script:Yum.Ui['PageHost'] -and $null -ne $script:Yum.Window -and $script:Yum.Window.IsLoaded) }catch{ return $false }
@@ -23,14 +23,14 @@ function Test-YumShellAvailable {
 function Get-YumPageTitle {
     param([string]$Key)
     switch($Key){
-        'Overview'{'Overview'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'Uninstaller'{'Uninstall programs'};'Security'{'Security'};'Updates'{'Updates'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
+        'Overview'{'Overview'};'Health'{'Health check'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'Uninstaller'{'Uninstall programs'};'Security'{'Security'};'Updates'{'Updates'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
         default{$Key}
     }
 }
 
 function Update-YumNavSelection {
     param([string]$Key)
-    foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
+    foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
         try{
             $b=$script:Yum.Ui[$k]; if($null -eq $b){continue}
             $pageKey=if($k -eq 'NavOverview'){'Overview'}else{$k}
@@ -66,11 +66,11 @@ function Get-YumPageBusyInfo {
     if($null -eq $p -or $null -eq $p.Window){ return $null }
     $st=$p.Window.Tag; if($null -eq $st){ return $null }
     $v=@{}
-    foreach($n in 'Busy','ResearchBusy','Jobs','StoreLoading','ExtrasPs','Usage','UpdateProc','Progress','Ui','ActivityStatus','ActivityDetail'){
+    foreach($n in 'Busy','ResearchBusy','Jobs','StoreLoading','ExtrasPs','DupPs','Usage','UpdateProc','Progress','Ui','ActivityStatus','ActivityDetail'){
         try{ $v[$n]=if($st -is [System.Collections.IDictionary]){ $st[$n] }else{ $st.$n } }catch{ $v[$n]=$null }
     }
     $proc=$false; try{ $proc=($null -ne $v.UpdateProc -and -not $v.UpdateProc.Proc.HasExited) }catch{}
-    $busy=[bool]$v.Busy -or [bool]$v.ResearchBusy -or ([int]$v.Jobs -gt 0) -or [bool]$v.StoreLoading -or ($null -ne $v.ExtrasPs) -or ($null -ne $v.Usage) -or $proc
+    $busy=[bool]$v.Busy -or [bool]$v.ResearchBusy -or ([int]$v.Jobs -gt 0) -or [bool]$v.StoreLoading -or ($null -ne $v.ExtrasPs) -or ($null -ne $v.DupPs) -or ($null -ne $v.Usage) -or $proc
     if(-not $busy){ return $null }
     $text=''
     try{ if($null -ne $v.ActivityDetail){ $text=([string]$v.ActivityStatus.Text+' - '+[string]$v.ActivityDetail.Text) } }catch{}
@@ -78,7 +78,16 @@ function Get-YumPageBusyInfo {
     if($null -ne $v.Usage -and -not ([bool]$v.Busy)){ try{ $text=[string]$v.Ui.UsageStatus.Text }catch{} }
     $pct=-1.0
     try{ $pr=$v.Progress; if($null -ne $pr -and -not [bool]$pr.Finished -and [int]$pr.Total -gt 0){ $pct=[math]::Min(99,100.0*([int]$pr.Done+0.15)/[int]$pr.Total) } }catch{}
-    return [pscustomobject]@{Key=$Key;Title=(Get-YumPageTitle -Key $Key);Text=$text;Percent=$pct}
+    # 5.19.2 (user: "two loading bars - Intelligence has its own, which is better"): a page that is showing its own
+    # progress bar right now does not get the shared one on top as well.
+    $own=$false
+    try{
+        if($Key -in 'Intelligence','Health'){ $own=$true }
+        elseif($null -ne $v.Ui){
+            foreach($n in 'CleanProgress','ClamBar','ActBusy'){ $c=$v.Ui[$n]; if($null -ne $c -and $c.Visibility -eq 'Visible'){ $own=$true } }
+        }
+    }catch{}
+    return [pscustomobject]@{Key=$Key;Title=(Get-YumPageTitle -Key $Key);Text=$text;Percent=$pct;OwnBar=$own}
 }
 
 function Update-YumPageBusyUi {
@@ -93,7 +102,7 @@ function Update-YumPageBusyUi {
         if($k -eq $cur){
             $bar=$ui['PageBusyBar']
             if($null -ne $bar){
-                if($null -eq $info){ if($bar.Visibility -ne 'Collapsed'){ $bar.Visibility='Collapsed' } }
+                if($null -eq $info -or [bool]$info.OwnBar){ if($bar.Visibility -ne 'Collapsed'){ $bar.Visibility='Collapsed' } }
                 else{
                     $bar.Visibility='Visible'
                     if($info.Percent -ge 0){ $bar.IsIndeterminate=$false; $bar.Value=$info.Percent }else{ if(-not $bar.IsIndeterminate){ $bar.IsIndeterminate=$true } }
@@ -169,6 +178,7 @@ function Enter-YumPage {
 function Invoke-YumPageFunction {
     param([string]$Key)
     switch($Key){
+        'Health'{Show-YumHealth}
         'Processes'{Show-YumTopProcesses}
         'ReclaimCenter'{Show-YumMemoryReclaim}
         'Startup'{Show-YumStartupApps}
@@ -237,7 +247,7 @@ function Set-YumSidebarCompact {
         $script:Yum.SidebarCompact=$Compact
         $ui.Sidebar.Width=if($Compact){68}else{220}
         $vis=if($Compact){[System.Windows.Visibility]::Collapsed}else{[System.Windows.Visibility]::Visible}
-        foreach($k in @('NavOverview','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
+        foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
             $b=$ui[$k]; if($null -eq $b){continue}
             try{ $b.Content.Children[1].Visibility=$vis }catch{}
             $b.HorizontalContentAlignment=if($Compact){[System.Windows.HorizontalAlignment]::Center}else{[System.Windows.HorizontalAlignment]::Left}
@@ -296,6 +306,7 @@ function Initialize-YumShell {
     $script:Yum.PendingPage=$null
     $script:Yum.NavLoopDepth=0
     $ui.NavOverview.Add_Click({Open-YumPage -Key 'Overview'})
+    try{ $ui.Health.Add_Click({Open-YumPage -Key 'Health'}) }catch{}
     $ui.Processes.Add_Click({Open-YumPage -Key 'Processes'})
     $ui.ReclaimCenter.Add_Click({Open-YumPage -Key 'ReclaimCenter'})
     $ui.Startup.Add_Click({Open-YumPage -Key 'Startup'})

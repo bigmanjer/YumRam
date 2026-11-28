@@ -38,6 +38,26 @@ try{
         Assert-That ($r.Success -and $r.Files -ge 2) ("Scan ran: exit {0}, {1} files, {2}" -f $r.Exit,$r.Files,$r.Message)
         Assert-That (@($r.Found).Count -eq 1 -and $r.Found[0].Threat -match 'YUMRAM\.Test\.Signature' -and $r.Found[0].Path -eq $bad) ("Test signature found: {0}" -f (($r.Found | ForEach-Object { $_.Path+' '+$_.Threat }) -join '; '))
         $note=('real scan: {0} files, 1 found in {1} ms' -f $r.Files,$sw.ElapsedMilliseconds)
+        # 3b. 5.19.2: background jobs - a new file in the watched folder is scanned once it stops changing.
+        $watch=Join-Path $tmp 'watched'; New-Item -ItemType Directory $watch | Out-Null
+        $script:Yum['ClamWatchFolder']=$watch; $script:Yum.Config['ClamWatchDownloads']=$true; $script:Yum.Config['ClamAutoUpdate']=$false; $script:Yum['ClamBg']=$null; $script:Yum['ClamWatchFound']=@()
+        $script:Yum.Pages=@{}
+        $old=Join-Path $watch 'already-here.bin'; [IO.File]::WriteAllBytes($old,$bytes)   # was there before: not scanned
+        $script:Yum['LastClamBg']=[datetime]::MinValue; Invoke-YumClamBackground
+        $script:Yum.ClamBg.Since=(Get-Date).AddSeconds(-1); (Get-Item $old).LastWriteTime=(Get-Date).AddMinutes(-5)
+        Start-Sleep -Milliseconds 1200
+        $newbad=Join-Path $watch 'new-download.bin'; [IO.File]::WriteAllBytes($newbad,$bytes)
+        $script:Yum['LastClamBg']=[datetime]::MinValue; Invoke-YumClamBackground
+        Assert-That ($script:Yum.ClamBg.Pending.Count -eq 1 -and $null -eq $script:Yum.ClamBg.Ps) 'A new file waits until it stops changing.'
+        foreach($k in @($script:Yum.ClamBg.Pending.Keys)){ $script:Yum.ClamBg.Pending[$k].At=(Get-Date).AddSeconds(-10) }
+        $script:Yum['LastClamBg']=[datetime]::MinValue; Invoke-YumClamBackground
+        Assert-That ($null -ne $script:Yum.ClamBg.Ps -and @($script:Yum.ClamBg.Files).Count -eq 1 -and $script:Yum.ClamBg.Files[0] -eq $newbad) 'Finished download handed to ClamAV (only the new one).'
+        $dl=(Get-Date).AddSeconds(60); while(-not $script:Yum.ClamBg.Handle.IsCompleted -and (Get-Date) -lt $dl){ Start-Sleep -Milliseconds 200 }
+        $script:Yum['LastClamBg']=[datetime]::MinValue; Invoke-YumClamBackground
+        Assert-That (@($script:Yum.ClamWatchFound).Count -eq 1 -and $script:Yum.ClamWatchFound[0].Path -eq $newbad) ('New download with a virus is reported: {0}' -f (@($script:Yum.ClamWatchFound) | ForEach-Object { $_.Path }))
+        $script:Yum['LastClamBg']=[datetime]::MinValue; Invoke-YumClamBackground
+        Assert-That ($null -eq $script:Yum.ClamBg.Ps) 'A checked file is not scanned again.'
+        Remove-Item -LiteralPath $old,$newbad -Force
     }
 
     # 4. Quarantine: move, list, put back, move again, delete.

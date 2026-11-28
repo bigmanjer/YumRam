@@ -6,7 +6,7 @@
 
 **Keeps your Windows PC fast by keeping RAM free and the CPU fair — automatically.**
 
-[![Version](https://img.shields.io/badge/version-5.19.1-a855f7)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.21.0-a855f7)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
@@ -36,14 +36,15 @@ Most "RAM cleaners" flush everything and show a big number. YUMRAM is different:
 | **Automatic care** | Keeps Available RAM above your goal with small, paced trims; backs off when the goal is out of reach. |
 | **Free RAM now / Deep reclaim** | One click or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> from anywhere. Deep also empties memory lists and merges identical pages. |
 | **CPU care** | ProBalance-style priority, plus *making room* on whole cores for your app or game. Adapts to your CPU (cores, SMT, efficiency cores, cache groups), laptop or desktop, battery or plugged in. |
+| **Health check** | One click checks everything YUMRAM knows - protection, threats, program and driver updates, junk, free space, startup apps, Windows bloat, broken uninstall entries, ClamAV, a restart waiting for updates - and gives one score; every line opens the page that fixes it (like CCleaner's Health Check or Microsoft PC Manager, without the "registry cleaning"). |
 | **What's running** | Live RAM and CPU per program, sortable, explained in plain words, with your own rules (*never trim*, *never hold back*). |
 | **Memory-leak alerts** | Spots a program whose memory keeps rising and tells you once — restarting it gives the memory back. |
 | **Windows bloat** | Removes preinstalled apps you do not need (74 known: News, Clipchamp, Solitaire, Bing Search, Paint 3D, promoted games…) and turns off 24 kinds of Windows ads, tips, nags and background extras (Start suggestions, Bing in search, Copilot, Recall, feedback pop-ups, background game recording, Edge and Chrome running in the background…). Store, Edge, Windows Update and Defender are never removed; every change can be undone exactly. |
 | **Disk cleanup** | Frees space from caches and leftovers that rebuild themselves (temp files, browser and app caches, Store app temp files, picture previews, crash reports, old update downloads, developer caches, Windows.old, Recycle Bin) — all cleaned by YUMRAM itself, never by Windows' own tools; sizes and a plain explanation first, a progress bar while it works, a list of every deleted file afterwards; never your files, cookies or passwords. Optional weekly automatic clean. |
-| **What's using my disk** | Biggest folders (click to go deeper) and biggest files, like WinDirStat, with Open location. |
+| **What's using my disk** | Biggest folders (click to go deeper), biggest files and **duplicate files** (exact copies, same SHA-256; the oldest is kept, copies go to the Recycle Bin when you tick them), like WinDirStat and Glary's duplicate finder. |
 | **Uninstall programs** | Every desktop program and Store app with its size and install date, biggest first, searchable, with plain advice (*Careful* for drivers, runtimes and codecs). Runs the program's own uninstaller, then finds what it left behind (folders, shortcuts, registry settings) — like IObit Uninstaller or Revo. Leftovers go to the Recycle Bin and registry settings are backed up to a `.reg` file first. Each program is explained in plain words (what it is, who makes it), with "Look it up" (a short Wikipedia summary, shown in YUMRAM) and "Search the web". Broken entries (the program is already gone) are found and cleaned up; as administrator a restore point is made first; an uninstall history is kept. |
-| **Security** | Is this PC protected? Reads **any** antivirus and VPN (not just Microsoft's), firewall, administrator prompts, Secure Boot, disk encryption, Remote Desktop, SMBv1 and Windows updates; YUMRAM's own **threat check** looks where malware hides (startup entries, scheduled tasks, services, hidden WMI triggers, hosts file, proxy, forced browser extensions); **ClamAV virus scanner built in** (open source, Cisco Talos): YUMRAM installs the official build itself (SHA-256 checked, no installer, no administrator), keeps the virus list up to date, runs Quick / Full / folder scans with live progress and moves what it finds into its own **quarantine** (put back or delete). Recommends non-Microsoft options. Memory integrity is only "your call" (it blocks undervolting tools). |
-| **Updates** | Programs, drivers and firmware with a newer version in one list: program updates through winget (one at a time or **Update all**), driver and firmware updates from the hardware makers' catalogue that Windows Update uses (installed only when you pick them), your BIOS version and age with the PC maker's support page, your graphics driver with the chip maker's page, and Windows' own waiting updates. |
+| **Security** | Is this PC protected? Reads **any** antivirus and VPN (not just Microsoft's), firewall, administrator prompts, Secure Boot, disk encryption, Remote Desktop, SMBv1 and Windows updates; YUMRAM's own **threat check** looks where malware hides (startup entries, scheduled tasks, services, hidden WMI triggers, hosts file, proxy, forced browser extensions); **ClamAV virus scanner built in** (open source, Cisco Talos): YUMRAM installs the official build itself (SHA-256 checked, no installer, no administrator), keeps the virus list up to date, runs Quick / Full / folder scans with live progress and moves what it finds into its own **quarantine** (put back or delete); can check **every new download** automatically and updates its virus list daily. **VPN check**: shows what websites see of your connection, spots a VPN that leaks your real provider, warns on open Wi-Fi without a VPN, and opens or connects your VPN app. Recommends non-Microsoft options. Memory integrity is only "your call" (it blocks undervolting tools). |
+| **Updates** | Programs, drivers and firmware with a newer version in one list: program updates through winget (one, the ones you **tick**, or **Update all**, with a progress bar), driver and firmware updates from the hardware makers' catalogue that Windows Update uses (installed only when you pick them), your BIOS version and age with the PC maker's support page, your graphics driver with the chip maker's page, and Windows' own waiting updates. |
 | **Live readings** | RAM, CPU, GPU (busy + VRAM per graphics chip) and disk (busy, read/write, free space) as four rings on the Overview — also while monitoring is off. |
 | **Floating mini bar** | A small always-on-top bar with RAM, CPU, GPU and disk you can drag anywhere, with Free RAM and hide-to-tray. |
 | **Startup apps** | What starts with Windows, what it costs in RAM, and safe on/off using the same switch as Task Manager. |
@@ -65,10 +66,12 @@ Most "RAM cleaners" flush everything and show a big number. YUMRAM is different:
 | <img src="Docs/Screenshots/Intelligence.png" width="430" alt="Intelligence: identity and safety of every process, service and app"> | <img src="Docs/Screenshots/Settings.png" width="430" alt="Settings"> |
 | **Uninstall programs** | **Security** |
 | <img src="Docs/Screenshots/Uninstaller.png" width="430" alt="Uninstall programs: sizes, dates, advice and leftover clean-up"> | <img src="Docs/Screenshots/Security.png" width="430" alt="Security: ClamAV virus scan, any antivirus and VPN, own threat check"> |
-| **Updates** | **About** |
-| <img src="Docs/Screenshots/Updates.png" width="430" alt="Updates: programs, drivers, firmware and BIOS in one list"> | <img src="Docs/Screenshots/About.png" width="430" alt="About YUMRAM"> |
+| **Health check** | **Updates** |
+| <img src="Docs/Screenshots/HealthCheck.png" width="430" alt="Health check: one score from every check, each line opens its page"> | <img src="Docs/Screenshots/Updates.png" width="430" alt="Updates: programs, drivers, firmware and BIOS in one list"> |
+| **About** | |
+| <img src="Docs/Screenshots/About.png" width="430" alt="About YUMRAM"> | |
 
-Pictures: version 5.19.0, captured with `Tools\Capture-Screenshots.ps1` (user and computer name hidden).
+Pictures: version 5.21.0, captured with `Tools\Capture-Screenshots.ps1` (user and computer name hidden).
 
 ## Install
 

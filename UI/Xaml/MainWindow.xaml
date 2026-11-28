@@ -79,10 +79,10 @@
             <StackPanel>
               <WrapPanel Margin="0,0,0,8">
                 <Border Style="{StaticResource Pill}" Margin="0,0,14,4" ToolTip="Current memory mode">
-                  <TextBlock x:Name="Mode" Text="BALANCED" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Pink}"/>
+                  <TextBlock x:Name="Mode" Text="BALANCED" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Pink}"/>
                 </Border>
                 <Border Style="{StaticResource Pill}" Margin="0,0,0,4" ToolTip="Automatic monitoring state">
-                  <TextBlock x:Name="Status" Text="● Paused" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
+                  <TextBlock x:Name="Status" Text="● Paused" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
                 </Border>
               </WrapPanel>
               <TextBlock x:Name="SideRamText" Text="--% used • -- GB free" Style="{StaticResource Caption}" Margin="0,0,0,6"/>
@@ -107,6 +107,9 @@
         <StackPanel>
           <Button x:Name="NavOverview" Style="{StaticResource NavButton}" ToolTip="Overview: live RAM and CPU, goal and one-click reclaim (Ctrl+1)" AutomationProperties.Name="Overview">
             <StackPanel Orientation="Horizontal"><TextBlock Text="🏠" Width="24" TextAlignment="Center"/><TextBlock Text="Overview" Margin="10,0,0,0"/></StackPanel>
+          </Button>
+          <Button x:Name="Health" Style="{StaticResource NavButton}" ToolTip="One-click health check: protection, updates, drivers, junk, free space, startup and bloat in one list with a score." AutomationProperties.Name="Health check">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="✚" Width="24" TextAlignment="Center"/><TextBlock Text="Health check" Margin="10,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="Processes" Style="{StaticResource NavButton}" ToolTip="Every program using memory or CPU, explained in plain words. Updates live. (Ctrl+2)" AutomationProperties.Name="What's running">
             <StackPanel Orientation="Horizontal"><TextBlock Text="📊" Width="24" TextAlignment="Center"/><TextBlock Text="What's running" Margin="10,0,0,0"/></StackPanel>
@@ -207,7 +210,7 @@
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <DockPanel>
                   <Border DockPanel.Dock="Right" Style="{StaticResource Pill}" VerticalAlignment="Top">
-                    <TextBlock x:Name="TargetStatus" Text="--" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Success}"/>
+                    <TextBlock x:Name="TargetStatus" Text="--" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Success}"/>
                   </Border>
                   <TextBlock Text="RAM FREE" Style="{StaticResource StatLabel}" ToolTip="RAM programs can use right now (Windows calls it Available)."/>
                 </DockPanel>
@@ -341,11 +344,11 @@
                           ToolTip="Takes back memory that idle programs are not using. Protected programs, the window you are using and games are never touched."/>
                   <Button x:Name="DeepReclaim" Content="Deep reclaim" Margin="0,8,0,0"
                           ToolTip="Free RAM now, plus emptying Windows' memory cache (needs administrator). Programs may feel slower for a few seconds. Skipped while a game runs."/>
-                  <TextBlock x:Name="ReclaimStatus" Text="Results are measured after Windows settles (about 2 s)." Style="{StaticResource Caption}" Margin="2,6,0,0" MaxHeight="34" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="ReclaimStatus" Text="Results are measured after Windows settles (about 2 s)." Style="{StaticResource Caption}" Margin="2,6,0,0" MaxHeight="52" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
                   <Separator Margin="0,12,0,10" Opacity="0.4"/>
                   <DockPanel>
                     <Border DockPanel.Dock="Right" Style="{StaticResource Pill}">
-                      <TextBlock x:Name="QuickMonitorStatus" Text="PAUSED" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
+                      <TextBlock x:Name="QuickMonitorStatus" Text="PAUSED" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
                     </Border>
                     <TextBlock Text="AUTOMATIC CARE" Style="{StaticResource StatLabel}" VerticalAlignment="Center" ToolTip="On: YUMRAM keeps free RAM above your goal by itself."/>
                   </DockPanel>
@@ -384,7 +387,7 @@
                   <DockPanel Margin="0,0,0,6">
                     <CheckBox x:Name="CpuBalanceToggle" DockPanel.Dock="Right" Content="On" VerticalAlignment="Center" AutomationProperties.Name="CPU balance"/>
                     <Border x:Name="CpuBalancePill" DockPanel.Dock="Right" Style="{StaticResource Pill}" Margin="0,0,8,0" Visibility="Collapsed">
-                      <TextBlock Text="ACTIVE" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
+                      <TextBlock Text="ACTIVE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
                     </Border>
                     <TextBlock x:Name="CpuCareTitle" Text="CPU CARE" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
                   </DockPanel>
@@ -449,7 +452,7 @@
             CornerRadius="10" Background="#2A1C3A" BorderBrush="#86EFAC" BorderThickness="1" Opacity="0" Visibility="Collapsed">
       <StackPanel Orientation="Horizontal">
         <TextBlock x:Name="ToastIcon" Text="✓" Foreground="#86EFAC" FontSize="15" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"/>
-        <TextBlock x:Name="ToastText" Text="" Foreground="{StaticResource Text}" FontSize="13.5" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap"/>
+        <TextBlock x:Name="ToastText" Text="" Foreground="{StaticResource Text}" FontSize="14" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap"/>
       </StackPanel>
     </Border>
   </Grid>

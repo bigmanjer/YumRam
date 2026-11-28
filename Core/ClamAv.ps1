@@ -127,12 +127,13 @@ function Get-YumClamAvDatabaseInfo {
     # Which virus lists are there and how new. daily.* changes every day; main/bytecode rarely.
     $p=Get-YumClamAvPaths
     $files=@(Get-ChildItem -LiteralPath $p.Database -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.cvd','.cld','.cud' })
-    if(-not $files.Count){ return [pscustomobject]@{Ready=$false;Updated=$null;Files=0;SizeMB=0;Text='No virus list yet'} }
+    $any=@(Get-ChildItem -LiteralPath $p.Database -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(cvd|cld|cud|hdb|hsb|ndb|ldb|mdb|msb|cdb|ign2|fp|sfp)$' }).Count -gt 0
+    if(-not $files.Count){ return [pscustomobject]@{Ready=$false;HasAny=$any;Updated=$null;Files=0;SizeMB=0;Text='No virus list yet';AgeDays=999} }
     $newest=($files | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
     $mb=[math]::Round((($files | Measure-Object Length -Sum).Sum)/1MB)
     $age=((Get-Date)-$newest).TotalDays
     $txt=if($age -lt 1){'up to date (today)'}elseif($age -lt 2){'from yesterday'}else{'{0:N0} days old' -f $age}
-    return [pscustomobject]@{Ready=$true;Updated=$newest;Files=$files.Count;SizeMB=$mb;Text=$txt;AgeDays=$age}
+    return [pscustomobject]@{Ready=$true;HasAny=$true;Updated=$newest;Files=$files.Count;SizeMB=$mb;Text=$txt;AgeDays=$age}
 }
 
 function Update-YumClamAvDatabase {

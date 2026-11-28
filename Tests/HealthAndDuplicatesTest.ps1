@@ -1,0 +1,47 @@
+﻿#requires -Version 5.1
+# 5.21.0: health check (score, items, offline report) and duplicate finder (true copies only, one copy always kept).
+$ErrorActionPreference='Stop'
+$repoRoot=Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'App\Bootstrap.ps1')
+Initialize-YumConfig
+$script:Yum.Config.Logging=$false
+function Assert-That([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
+$tmp=Join-Path $env:TEMP ('yum-hd-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory "$tmp\a","$tmp\b","$tmp\c" | Out-Null
+try{
+    # 1. Score.
+    $g=New-YumHealthItem 'Disk' 'ok' 'Good' 'x'; $w=New-YumHealthItem 'Disk' 'w' 'Warning' 'x' '' 'DiskCleanup'; $b=New-YumHealthItem 'Security' 'b' 'Bad' 'x' '' 'Security'
+    Assert-That ((Get-YumHealthScore -Items @($g,$g)).Score -eq 100) 'All good = 100.'
+    $s=Get-YumHealthScore -Items @($g,$w,$b); Assert-That ($s.Score -eq 80 -and $s.Bad -eq 1 -and $s.Warning -eq 1) ("One problem and one warning = 80, got {0}" -f $s.Score)
+    Assert-That ((Get-YumHealthScore -Items @(1..10 | ForEach-Object { $b })).Score -eq 40) 'Problems are capped (score never below 40 from problems alone).'
+    Assert-That ($w.ActionText -match '^Open .+ ›$' -and $w.Page -eq 'DiskCleanup') 'Every line opens its page.'
+    # 2. Offline report (no internet checks) runs and every line is well formed.
+    $pr=[hashtable]::Synchronized(@{Done=0;Total=0;Step=''})
+    $sw=[Diagnostics.Stopwatch]::StartNew(); $r=Get-YumHealthReport -Progress $pr -Offline
+    Assert-That ($pr.Done -eq $pr.Total -and $pr.Total -ge 8) ("Progress counts every check ({0}/{1})" -f $pr.Done,$pr.Total)
+    Assert-That (@($r.Items).Count -ge 6 -and $r.Score -ge 0 -and $r.Score -le 100) ("Report: {0} items, score {1}" -f @($r.Items).Count,$r.Score)
+    foreach($i in $r.Items){ Assert-That ($i.State -in 'Good','Warning','Bad','Info' -and [string]$i.Name -and [string]$i.Area) ("Bad item: {0}" -f $i.Name) }
+    Assert-That (@($r.Items | Where-Object { $_.Name -like '*not checked*' }).Count -eq 0) ('A check failed: {0}' -f ((@($r.Items | Where-Object { $_.Name -like '*not checked*' }) | ForEach-Object { $_.Name+': '+$_.Text }) -join '; '))
+    $ms=$sw.ElapsedMilliseconds
+    # 3. Duplicates: three true copies + a same-size file that differs in one byte (not a copy) + small copies (ignored).
+    $bytes=New-Object byte[] (2MB); (New-Object Random 9).NextBytes($bytes)
+    [IO.File]::WriteAllBytes("$tmp\a\photo.jpg",$bytes); Start-Sleep -Milliseconds 50; [IO.File]::WriteAllBytes("$tmp\b\photo (1).jpg",$bytes); [IO.File]::WriteAllBytes("$tmp\c\photo copy.jpg",$bytes)
+    $d=$bytes.Clone(); $d[1500000]=$d[1500000] -bxor 1; [IO.File]::WriteAllBytes("$tmp\b\other.jpg",$d)
+    [IO.File]::WriteAllBytes("$tmp\a\small.txt",[byte[]](1..200)); [IO.File]::WriteAllBytes("$tmp\b\small.txt",[byte[]](1..200))
+    $sh=[hashtable]::Synchronized(@{Phase='';Files=0;Total=0;Done=0;Groups=0;Cancel=$false})
+    $groups=@(Find-YumDuplicateFiles -Path $tmp -Shared $sh)
+    Assert-That ($groups.Count -eq 1 -and @($groups[0].Files).Count -eq 3 -and $groups[0].Wasted -eq 4MB) ("One group of 3 true copies: {0} groups" -f $groups.Count)
+    Assert-That ($groups[0].Files[0].Path -eq "$tmp\a\photo.jpg") 'The oldest copy is the one kept.'
+    $rows=@(ConvertTo-YumDuplicateRows -Groups $groups)
+    Assert-That (-not $rows[0].Selected -and $rows[1].Selected -and $rows[2].Selected) 'Copies ticked, original not.'
+    # Ticking every copy still keeps one.
+    foreach($x in $rows){ $x.Selected=$true }
+    $rm=Remove-YumDuplicateCopies -Rows $rows -NoRecycleBin
+    $left=@("$tmp\a\photo.jpg","$tmp\b\photo (1).jpg","$tmp\c\photo copy.jpg" | Where-Object { Test-Path -LiteralPath $_ }).Count
+    Assert-That ($rm.Removed -eq 2 -and $left -eq 1 -and (Test-Path "$tmp\b\other.jpg")) ("One copy always kept (removed {0}, left {1})" -f $rm.Removed,$left)
+    # 4. Wiring.
+    $sh2=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Shell.ps1'))
+    Assert-That ($sh2 -match "'Health'\{Show-YumHealth\}" -and $sh2 -match "YumPersistentPages=@\('Health'") 'Health page reachable and kept alive.'
+    Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\MainWindow.xaml')) -match 'x:Name="Health"') 'Sidebar button exists.'
+    $dx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\DiskCleanup.xaml')); foreach($n in 'DupScan','DupRemove','DupStatus','DupList'){ Assert-That ($dx -match ('x:Name="{0}"' -f $n)) "Disk cleanup has $n" }
+}finally{ Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+Write-Host ("HealthAndDuplicatesTest passed. Offline health check: score {0} ({1}), {2} items in {3} ms; duplicates found and one copy kept." -f $r.Score,$r.Label,@($r.Items).Count,$ms)

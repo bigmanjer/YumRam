@@ -164,7 +164,7 @@ function Get-YumVpnStatus {
         $rows+=New-YumSecurityRow 'Network' 'VPN' 'Good' ('Connected: {0}.' -f (($up | Select-Object -Unique) -join ', ')) $script:YumSecurityAdvice.Vpn
     } elseif($apps.Count){
         $a=$apps[0]
-        $rows+=New-YumSecurityRow 'Network' 'VPN' 'Info' ('{0} is installed but not connected.' -f (($apps | ForEach-Object Name) -join ', ')) ('Connect on public Wi-Fi (cafés, hotels, airports) or whenever you want privacy. '+$script:YumSecurityAdvice.Vpn) 'openapp' ('Open '+$a.Name) $a
+        $rows+=New-YumSecurityRow 'Network' 'VPN' 'Info' ('{0} is installed but not connected.' -f (($apps | ForEach-Object Name) -join ', ')) ('Connect on public Wi-Fi (cafés, hotels, airports) or whenever you want privacy. '+$script:YumSecurityAdvice.Vpn) 'vpnapp' $(if([IO.File]::Exists((Join-Path $env:ProgramFiles 'Mullvad VPN\resources\mullvad.exe'))){'Connect Mullvad VPN'}else{'Open '+$a.Name}) $a
     } else {
         $rows+=New-YumSecurityRow 'Network' 'VPN' 'Info' 'No VPN installed.' $script:YumSecurityAdvice.Vpn 'links' 'VPN options'
     }

@@ -264,15 +264,50 @@ function Restore-YumDiskUsageResult {
     }catch{ return $false }
 }
 
+# ------------------------------------------------------------------ 5.21.0: duplicate files
+function Start-YumDuplicateScan {
+    param([hashtable]$State)
+    if($null -ne $State['DupPs']){ $State.DupShared.Cancel=$true; $State.Ui.DupStatus.Text='Stopping…'; return }
+    $path=([string]$State.Ui.UsagePath.Text).Trim()
+    if(-not $path -or -not [IO.Directory]::Exists($path)){ $State.Ui.DupStatus.Text='Type or pick a folder above first (for example your user folder).'; return }
+    $sh=[hashtable]::Synchronized(@{Phase='Starting';Files=0;Total=0;Done=0;Groups=0;Cancel=$false})
+    $State.DupShared=$sh; $State.Ui.DupScan.Content='Stop'; $State.Ui.DupRemove.IsEnabled=$false; $State.Ui.DupList.ItemsSource=$null
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,[string]$Path,$S) foreach($m in 'Core\Logging.ps1','Core\DiskCleanup.ps1','Core\Duplicates.ps1'){ try{ . (Join-Path $Root $m) }catch{} }; $g=@(Find-YumDuplicateFiles -Path $Path -Shared $S); ,$g }).AddArgument([string]$script:Yum.Root).AddArgument($path).AddArgument($sh)
+    $State.DupPs=$ps; $State.DupHandle=$ps.BeginInvoke(); $State.DupPath=$path
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=$State
+    $t.Add_Tick({param($s,$e)
+        $st=$s.Tag; $sh=$st.DupShared
+        if(-not $st.DupHandle.IsCompleted){
+            $st.Ui.DupStatus.Text=if($sh.Phase -eq 'Comparing files'){'Comparing files with the same size… {0} of {1} sizes checked, {2} duplicate groups so far.' -f $sh.Done,$sh.Total,$sh.Groups}else{'Listing files in {0}… {1:N0} files of 1 MB or more.' -f $st.DupPath,$sh.Files}
+            return
+        }
+        $s.Stop(); $groups=@(); try{ $groups=@($st.DupPs.EndInvoke($st.DupHandle) | ForEach-Object { $_ }) }catch{}; try{ $st.DupPs.Dispose() }catch{}; $st.DupPs=$null
+        $st.Ui.DupScan.Content='Find duplicates'
+        $rows=@(ConvertTo-YumDuplicateRows -Groups $groups); $st.DupRows=$rows; $st.Ui.DupList.ItemsSource=$rows
+        $waste=[long](($groups | Measure-Object Wasted -Sum).Sum)
+        $st.Ui.DupStatus.Text=if([bool]$sh.Cancel){'Stopped. {0} duplicate groups found so far.' -f $groups.Count}elseif($groups.Count){'{0} file{2} exact copies - {1} could be freed. The oldest copy of each is kept; the others are ticked. Untick anything you want to keep.' -f $groups.Count,(Format-YumBytes $waste),$(if($groups.Count -eq 1){' has'}else{'s have'})}else{'No duplicate files of 1 MB or more in {0}.' -f $st.DupPath}
+        Update-YumDupButton -State $st
+    })
+    $t.Start()
+}
+
+function Update-YumDupButton {
+    param([hashtable]$State)
+    $sel=@($State['DupRows'] | Where-Object { $null -ne $_ -and [bool]$_.Selected })
+    $b=[long](($sel | Measure-Object Size -Sum).Sum)
+    $State.Ui.DupRemove.IsEnabled=($sel.Count -gt 0 -and $null -eq $State['DupPs'])
+    $State.Ui.DupRemove.Content=if($sel.Count){'Move {0} cop{1} to Recycle Bin ({2})' -f $sel.Count,$(if($sel.Count -eq 1){'y'}else{'ies'}),(Format-YumBytes $b)}else{'Move ticked copies to Recycle Bin'}
+}
 function Show-YumDiskCleanup {
     try {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\DiskCleanup.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
+        foreach($n in 'DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
         $state=@{Window=$window;Ui=$ui;Rows=@();Picked=@{};Busy=$false;Usage=$null;Progress=$null}
         $window.Tag=$state
-        foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','Close'){$ui[$c].Tag=$state}
+        foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','DupScan','DupRemove','DupList','Close'){$ui[$c].Tag=$state}
         if(Test-YumIsElevated){$ui.AdminPill.Visibility='Collapsed';$ui.RestartAdmin.Visibility='Collapsed'}else{$ui.AdminText.Text='Not administrator: Windows'' own files are locked'}
         $ui.RestartAdmin.Add_Click({ try{ [void](Restart-YumAsAdministrator) }catch{} })
         $ui.UsagePath.Text=($env:SystemDrive+'\')
@@ -305,6 +340,17 @@ function Show-YumDiskCleanup {
             if($r -ne [System.Windows.MessageBoxResult]::Yes){return}
             Start-YumDiskClean -State $st -Keys ([string[]]@($rows | ForEach-Object { $_.Key }))
         })
+        $ui.DupScan.Add_Click({param($s,$e) try{ Start-YumDuplicateScan -State $s.Tag }catch{ $s.Tag.Ui.DupStatus.Text=$_.Exception.Message } })
+        $ui.DupList.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
+            try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ $st=$s.Tag; foreach($r in @($st.DupRows)){ if([string]$r.Key -eq [string]$cb.Tag){ $r.Selected=[bool]$cb.IsChecked } }; Update-YumDupButton -State $st } }catch{} })
+        $ui.DupRemove.Add_Click({param($s,$e) try{
+            $st=$s.Tag; $sel=@($st.DupRows | Where-Object { [bool]$_.Selected }); if(-not $sel.Count){ return }
+            $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Move {0} duplicate cop{1} ({2}) to the Recycle Bin?`n`nOne copy of every file is always kept. You can restore them from the Recycle Bin." -f $sel.Count,$(if($sel.Count -eq 1){'y'}else{'ies'}),(Format-YumBytes ([long](($sel | Measure-Object Size -Sum).Sum)))),'YUMRAM - Duplicates',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+            $r=Remove-YumDuplicateCopies -Rows $st.DupRows
+            $st.DupRows=@($st.DupRows | Where-Object { [IO.File]::Exists($_.Path) }); $st.Ui.DupList.ItemsSource=$st.DupRows
+            $st.Ui.DupStatus.Text=('{0} copies moved to the Recycle Bin, {1} freed.{2}' -f $r.Removed,(Format-YumBytes $r.Freed),$(if(@($r.Failed).Count){' Not moved: '+(@($r.Failed) -join ', ')}else{''}))
+            Update-YumDupButton -State $st; try{ Show-YumToast -Text ('{0} freed' -f (Format-YumBytes $r.Freed)) }catch{} }catch{ $s.Tag.Ui.DupStatus.Text=$_.Exception.Message } })
         $ui.UsageScan.Add_Click({param($s,$e) if($null -ne $s.Tag['Usage']){ Stop-YumDiskUsage -State $s.Tag } else { Start-YumDiskUsage -State $s.Tag -Path ([string]$s.Tag.Ui.UsagePath.Text).Trim() } })
         $ui.UsageUp.Add_Click({param($s,$e) try{ $p=[IO.Directory]::GetParent(([string]$s.Tag.Ui.UsagePath.Text).TrimEnd('\')); if($null -ne $p){ Start-YumDiskUsage -State $s.Tag -Path $p.FullName } }catch{} })
         $ui.UsageFolders.Add_MouseDoubleClick({param($s,$e) try{ $it=$s.SelectedItem; if($null -ne $it -and [bool]$it.IsFolder){ Start-YumDiskUsage -State $s.Tag -Path ([string]$it.Path) } }catch{} })

@@ -35,7 +35,11 @@ function Update-YumUpdatesList {
     # A row that is updating / just updated keeps its place (its colour changes, not its position).
     $rows=@($rows | Sort-Object @{Expression={ if([string]$_.Action -in 'update','wu'){ 1 }else{ $rank[[string]$_.State] } }},@{Expression={ $kind[[string]$_.Area] }},@{Expression={ [array]::IndexOf($rows,$_) }})
     $sel=$ui.Items.SelectedItem
+    foreach($r in $rows){ try{ if([bool]$r.Pickable){ $r.Selected=[bool]$State.Picked.ContainsKey([string]$r.Key) } }catch{} }
     $ui.Items.ItemsSource=$null; $ui.Items.ItemsSource=$rows
+    $pick=@($rows | Where-Object { [bool]$_.Pickable }); $chosen=@($pick | Where-Object { [bool]$_.Selected })
+    $ui.UpdatePicked.Content=$(if($chosen.Count){'Update selected ({0})' -f $chosen.Count}else{'Update selected'}); $ui.UpdatePicked.IsEnabled=($chosen.Count -gt 0 -and -not [bool]$State['Busy'])
+    $ui.PickAll.IsChecked=($pick.Count -gt 0 -and $chosen.Count -eq $pick.Count); $ui.PickAll.IsEnabled=($pick.Count -gt 0 -and -not [bool]$State['Busy'])
     if($null -ne $sel){ foreach($r in $rows){ if([string]$r.Name -eq [string]$sel.Name -and [string]$r.Area -eq [string]$sel.Area){ $ui.Items.SelectedItem=$r; break } } }
     $ui.SumApps.Text=if($null -eq $State['AppsDone']){'checking…'}elseif(-not $State.AppsAvailable){'—'}else{('{0}' -f @($State.Apps | Where-Object { $_.Action -eq 'update' -and $_.StateText -ne 'Updated ✓' }).Count)}
     $drv=@($State.Devices | Where-Object { $_.Area -eq 'Driver' -and $_.Action -eq 'wu' }).Count
@@ -164,10 +168,48 @@ function Start-YumProgramUpdates {
         $st.Message=$msg; $st.Ui.Details.Text=$msg
         try{ Show-YumToast -Text ('{0} of {1} programs updated' -f $p.Ok,$p.Total) }catch{}
         $p.Finished=$true
+        foreach($r in @($c.Rows)){ if([string]$r.StateText -eq 'Updated ✓'){ [void]$st.Picked.Remove([string]$r.Key) } }
+        # Ticked driver / firmware updates go next (one Windows permission prompt).
+        $wu=@($st['PendingWu'] | Where-Object { $null -ne $_ }); $st.PendingWu=@(); if($wu.Count){ Start-YumWuInstallRun -State $st -Rows $wu }
         # Read the list again so updated programs drop off.
         Start-YumUpdatesJob -State $st -Work { param($a) Get-YumOutdatedApps } -Done { param($st2,$res) $r=$res | Select-Object -First 1; if($null -eq $r){ return }; $keep=$st2.Message; $st2.Apps=@($r.Apps | ForEach-Object { New-YumUpdateRow -Area 'Program' -Name $_.Name -State 'Warning' -Text ('{0} -> {1} available' -f $_.Version,$_.Available) -Advice 'winget downloads the official installer from the program''s publisher and runs it quietly. Your settings stay. The program may close while it updates.' -Action 'update' -ActionText ('Update to {0}' -f $_.Available) -Data $_ }); if(-not $st2.Apps.Count){ $st2.Apps=@(New-YumUpdateRow -Area 'Program' -Name 'Every program is up to date' -State 'Good' -Text 'winget found no newer versions.' -Advice '' -StateText 'Up to date') }; Update-YumUpdatesList -State $st2; $st2.Ui.Details.Text=$keep }
     })
     $t.Start()
+}
+
+function Start-YumWuInstallRun {
+    # Driver / firmware updates from the Windows Update catalogue - one or several in one go (Windows asks for
+    # administrator permission once). The action button turns into the progress bar while it works.
+    param([hashtable]$State,[object[]]$Rows)
+    $Rows=@($Rows | Where-Object { $null -ne $_ -and $_.Action -eq 'wu' }); if(-not $Rows.Count){ return }
+    $ui=$State.Ui
+    $job=Start-YumWuInstall -UpdateIds @($Rows | ForEach-Object { [string]$_.Data.UpdateId })
+    $hasFw=@($Rows | Where-Object { $_.Area -eq 'Firmware' }).Count -gt 0
+    $State.Busy=$true; $State.WuJob=$job; $ui.Act.IsEnabled=$false; $State.BusyStarted=Get-Date; $State.Progress=$null
+    $State.BusyText=$(if($hasFw){'Installing - keep the charger plugged in…'}elseif($Rows.Count -eq 1){'Installing {0}…' -f $Rows[0].Name}else{'Installing {0} driver updates…' -f $Rows.Count})
+    foreach($r in $Rows){ Set-YumUpdateRowState -Row $r -State 'Info' -Text 'Installing…' }
+    Update-YumUpdatesList -State $State; Update-YumUpdateBusyUi -State $State
+    $ui.Details.Text='Downloading and installing through Windows Update…'
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromSeconds(1); $t.Tag=@{State=$State;Rows=$Rows}
+    $t.Add_Tick({param($s,$e) $c=$s.Tag; $st=$c.State; $j=$st.WuJob; if(-not $j.Proc.HasExited){ Update-YumUpdateBusyUi -State $st; return }; $s.Stop(); $st.Busy=$false; Update-YumUpdateBusyUi -State $st
+        $res=$null; try{ $res=Get-Content -LiteralPath $j.ResultFile -Raw | ConvertFrom-Json; Remove-Item -LiteralPath $j.ResultFile -Force -ErrorAction SilentlyContinue }catch{}
+        $n=@($c.Rows).Count
+        $msg=if($null -eq $res){ 'Not installed (administrator permission was not given, or Windows Update stopped).' }elseif([int]$res.Done -gt 0){ '{0} of {1} installed.{2}' -f [int]$res.Done,$n,$(if($res.Reboot){' Restart the PC to finish.'}else{''}) }else{ 'Not installed: {0}' -f $(if([string]$res.Message){[string]$res.Message}else{'Windows Update reported an error.'}) }
+        $st.Message=$msg; $st.Ui.Details.Text=$msg; try{ Show-YumToast -Text $msg }catch{}
+        if($null -ne $res -and [int]$res.Done -ge $n){
+            $ids=@($c.Rows | ForEach-Object { [string]$_.Data.UpdateId })
+            $st.Devices=@($st.Devices | Where-Object { -not ($_.Action -eq 'wu' -and $ids -contains [string]$_.Data.UpdateId) })
+            foreach($k in @($c.Rows | ForEach-Object { $_.Key })){ [void]$st.Picked.Remove($k) }
+        } else { foreach($r in $c.Rows){ Set-YumUpdateRowState -Row $r -State 'Warning' -Text 'Update ready' } }
+        Update-YumUpdatesList -State $st; Update-YumUpdatesExplanation -State $st
+    })
+    $t.Start()
+}
+
+function Set-YumUpdatesPickAll {
+    param([hashtable]$State,[bool]$On)
+    foreach($r in @(@($State.Apps)+@($State.Devices) | Where-Object { $null -ne $_ -and [bool]$_.Pickable })){ $r.Selected=$On; if($On){ $State.Picked[[string]$r.Key]=$true }else{ [void]$State.Picked.Remove([string]$r.Key) } }
+    Update-YumUpdatesList -State $State
 }
 
 function Invoke-YumUpdatesAction {
@@ -185,22 +227,7 @@ function Invoke-YumUpdatesAction {
                 $isFw=($r.Area -eq 'Firmware')
                 $text=if($isFw){"Install this firmware update?`n`n{0}`n`nPlug in the charger and save your work. Do not turn the PC off while it installs; it will probably restart. Windows asks for administrator permission first." -f $r.Name}else{"Install this driver update?`n`n{0}`n`nWindows asks for administrator permission first; a restart may be needed." -f $r.Name}
                 $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,$text,'YUMRAM - Install update',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
-                if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
-                $job=Start-YumWuInstall -UpdateIds @([string]$r.Data.UpdateId)
-                $State.Busy=$true; $State.WuJob=$job; $ui.Act.IsEnabled=$false; $State.BusyStarted=Get-Date; $State.Progress=$null
-                $State.BusyText=$(if($isFw){'Installing the firmware update… keep the charger plugged in'}else{'Installing {0}…' -f $r.Name})
-                Set-YumUpdateRowState -Row $r -State 'Info' -Text 'Installing…'; Update-YumUpdatesList -State $State; Update-YumUpdateBusyUi -State $State
-                $ui.Details.Text=('Installing {0}… (downloading and installing through Windows Update)' -f $r.Name)
-                $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromSeconds(1); $t.Tag=@{State=$State;Row=$r}
-                $t.Add_Tick({param($s,$e) $c=$s.Tag; $st=$c.State; $j=$st.WuJob; if(-not $j.Proc.HasExited){ Update-YumUpdateBusyUi -State $st; return }; $s.Stop(); $st.Busy=$false; Update-YumUpdateBusyUi -State $st
-                    $res=$null; try{ $res=Get-Content -LiteralPath $j.ResultFile -Raw | ConvertFrom-Json; Remove-Item -LiteralPath $j.ResultFile -Force -ErrorAction SilentlyContinue }catch{}
-                    $msg=if($null -eq $res){ 'Not installed (administrator permission was not given, or Windows Update stopped).' }elseif([int]$res.Done -gt 0){ '{0} installed.{1}' -f $c.Row.Name,$(if($res.Reboot){' Restart the PC to finish.'}else{''}) }else{ 'Not installed: {0}' -f $(if([string]$res.Message){[string]$res.Message}else{'Windows Update reported an error.'}) }
-                    $st.Message=$msg; $st.Ui.Details.Text=$msg; try{ Show-YumToast -Text $msg }catch{}
-                    if($null -eq $res -or [int]$res.Done -eq 0){ Set-YumUpdateRowState -Row $c.Row -State 'Warning' -Text 'Update ready'; Update-YumUpdatesList -State $st }
-                    Update-YumUpdatesExplanation -State $st
-                    if($null -ne $res -and [int]$res.Done -gt 0){ $st.Devices=@($st.Devices | Where-Object { -not ($_.Action -eq 'wu' -and $_.Data.UpdateId -eq $c.Row.Data.UpdateId) }); Update-YumUpdatesList -State $st }
-                })
-                $t.Start()
+                if($ans -eq [System.Windows.MessageBoxResult]::OK){ Start-YumWuInstallRun -State $State -Rows @($r) }
             }
         }
     }catch{ $ui.Details.Text=('Not done: {0}' -f $_.Exception.Message); $State.Busy=$false }
@@ -211,14 +238,32 @@ function Show-YumUpdates {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Updates.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','UpdateAll','AdminPill','AdminText','SumApps','SumDrivers','SumFirmware','SumWindows','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','ActBusy','ActBusyText','ActBusyBar','ActBusyCount','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Updates page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Apps=@();Devices=@();AppsDone=$null;DevicesDone=$null;AppsAvailable=$true;DevicesNote='';Busy=$false;Jobs=0;Progress=$null;Message='';WuJob=$null;BusyText='';BusyStarted=(Get-Date)}
+        foreach($n in 'Items','Reload','UpdateAll','UpdatePicked','PickAll','AdminPill','AdminText','SumApps','SumDrivers','SumFirmware','SumWindows','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','ActBusy','ActBusyText','ActBusyBar','ActBusyCount','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Updates page control missing: $n" } }
+        $state=@{Window=$window;Ui=$ui;Apps=@();Devices=@();AppsDone=$null;DevicesDone=$null;AppsAvailable=$true;DevicesNote='';Busy=$false;Jobs=0;Progress=$null;Message='';WuJob=$null;BusyText='';BusyStarted=(Get-Date);Picked=@{};PendingWu=@()}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','UpdateAll','Act','Close'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','UpdateAll','UpdatePicked','PickAll','Act','Close'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Drivers and firmware ask Windows for permission' }
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumUpdatesExplanation -State $s.Tag }catch{} })
         $ui.Act.Add_Click({param($s,$e) try{ Invoke-YumUpdatesAction -State $s.Tag }catch{} })
         $ui.Reload.Add_Click({param($s,$e) try{ if(-not [bool]$s.Tag.Busy){ $s.Tag.Progress=$null; Start-YumUpdatesLoad -State $s.Tag } }catch{} })
+        $ui.Items.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
+            try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ $st=$s.Tag; $k=[string]$cb.Tag
+                if([bool]$cb.IsChecked){ $st.Picked[$k]=$true }else{ [void]$st.Picked.Remove($k) }
+                foreach($r in @(@($st.Apps)+@($st.Devices))){ if($null -ne $r -and [string]$r.Key -eq $k){ $r.Selected=[bool]$cb.IsChecked } }
+                $sel=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and [bool]$_.Pickable -and [bool]$_.Selected }).Count
+                $st.Ui.UpdatePicked.Content=$(if($sel){'Update selected ({0})' -f $sel}else{'Update selected'}); $st.Ui.UpdatePicked.IsEnabled=($sel -gt 0 -and -not [bool]$st.Busy)
+                $all=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and [bool]$_.Pickable }).Count; $st.Ui.PickAll.IsChecked=($all -gt 0 -and $sel -eq $all) } }catch{} })
+        $ui.PickAll.Add_Click({param($s,$e) try{ Set-YumUpdatesPickAll -State $s.Tag -On ([bool]$s.IsChecked) }catch{} })
+        $ui.UpdatePicked.Add_Click({param($s,$e) try{
+            $st=$s.Tag; if($st.Busy){ return }
+            $rows=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and [bool]$_.Pickable -and [bool]$_.Selected })
+            if(-not $rows.Count){ return }
+            $apps=@($rows | Where-Object { $_.Action -eq 'update' }); $wu=@($rows | Where-Object { $_.Action -eq 'wu' })
+            $fw=@($wu | Where-Object { $_.Area -eq 'Firmware' }).Count
+            $txt=("Install {0} update{1}?`n`n{2}{3}`n`nPrograms update one after another, quietly (winget); drivers and firmware install together afterwards (Windows asks for permission once).{4}" -f $rows.Count,$(if($rows.Count -eq 1){''}else{'s'}),(($rows | Select-Object -First 14 | ForEach-Object { '• '+$_.Name }) -join "`n"),$(if($rows.Count -gt 14){"`n• …and {0} more" -f ($rows.Count-14)}else{''}),$(if($fw){"`n`nFirmware: plug in the charger and do not turn the PC off; it will probably restart."}else{''}))
+            $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,$txt,'YUMRAM - Update selected',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+            if($apps.Count){ $st.PendingWu=$wu; Start-YumProgramUpdates -State $st -Apps $apps } else { Start-YumWuInstallRun -State $st -Rows $wu } }catch{ $s.Tag.Ui.Details.Text=('Not done: {0}' -f $_.Exception.Message) } })
         $ui.UpdateAll.Add_Click({param($s,$e) try{
             $st=$s.Tag; $apps=@($st.Apps | Where-Object { $_.Action -eq 'update' }); if(-not $apps.Count -or $st.Busy){ return }
             $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Update {0} programs now?`n`n{1}`n`nOne after another, quietly, with the official installers (winget). Programs may close while they update." -f $apps.Count,(($apps | Select-Object -First 12 | ForEach-Object { '• '+$_.Name }) -join "`n")),'YUMRAM - Update all programs',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)

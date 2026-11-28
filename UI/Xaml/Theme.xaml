@@ -39,7 +39,9 @@
   <SolidColorBrush x:Key="SeriesCpu" Color="#FF9ECD"/>
   <SolidColorBrush x:Key="SeriesGpu" Color="#B7E3FF"/>
 
-  <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
+  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <!-- 5.20.0: Windows 11's own UI font (sharper at small sizes); Segoe UI on Windows 10. Titles use its Display cut. -->
+  <FontFamily x:Key="TitleFont">Segoe UI Variable Display, Segoe UI</FontFamily>
   <CornerRadius x:Key="Radius">10</CornerRadius>
   <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
 
@@ -66,7 +68,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="AppTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{StaticResource Brand}"/>
+    <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{StaticResource Brand}"/><Setter Property="FontFamily" Value="{StaticResource TitleFont}"/>
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource Brand}"/>
@@ -79,7 +81,7 @@
     <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
   </Style>
   <Style x:Key="StatValue" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Margin" Value="0,4,0,0"/>
+    <Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Margin" Value="0,4,0,0"/><Setter Property="FontFamily" Value="{StaticResource TitleFont}"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
   <Style x:Key="HeroValue" TargetType="TextBlock">

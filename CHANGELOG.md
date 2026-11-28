@@ -1,5 +1,53 @@
 # Changelog
 
+# YUMRAM 5.21.0 — One-click health check, duplicate file finder
+
+Compared with CCleaner, Wise Care 365, Glary Utilities, Advanced SystemCare and Microsoft PC Manager, the two things
+YUMRAM was missing were a one-click health check that ties every tool together and a duplicate file finder.
+
+- **Health check** (new page under Overview): one click runs every check YUMRAM has - protection gaps, the threat
+  check, ClamAV (installed, virus list, last scan), program updates, driver and firmware updates, a restart waiting
+  for updates, long uptime, junk, free space on the Windows drive, startup apps safe to turn off, Windows bloat,
+  broken uninstall entries and open Wi-Fi without a VPN - and gives one score (100 minus 15 per problem and 5 per
+  thing worth a look, capped so one area cannot sink it). Each line says what it means and opens the page that fixes
+  it. It runs in the background with its own progress bar ("Checking Program updates… 4 of 12"); a check that fails
+  becomes a line, never a broken report. Left out on purpose: "registry cleaning" (no measurable gain, a known cause
+  of breakage).
+- **Duplicates** (Disk cleanup › What's using my disk): finds exact copies - same size, same first/last 64 KB, same
+  full SHA-256 - of files of 1 MB and more in the folder you choose, biggest waste first. The oldest copy of each is
+  kept, the others are ticked; **Move ticked copies to Recycle Bin** shows the total, and one copy is always kept even
+  if you tick them all. Windows, program folders, links, `.git` and `node_modules` are skipped.
+- Tests: HealthAndDuplicatesTest (score rules, an offline health report with every check, true copies only, one copy
+  always kept); the UI test runs the health check (its own bar, no second bar), opens a line's page and finds
+  duplicates in a test folder.
+
+# YUMRAM 5.20.0 — VPN check, ClamAV on its own, update what you tick, one loading bar, sharper text
+
+- **VPN check** (Security page; user: "what are we doing about VPN?"). *What websites see* - press **Check my
+  connection** and YUMRAM shows the country and network provider websites see (asked from Mullvad's public connection
+  check, works with any VPN, only when you press it), and spots a **leak**: VPN connected but websites still see your
+  own provider. *This network*: open Wi-Fi (no password) without a VPN is flagged, and YUMRAM warns once per open
+  network from the tray. The VPN line opens your VPN app, or connects Mullvad directly. **Full leak test in the
+  browser ›** opens the DNS-leak check. Wi-Fi details are read from the saved network profile when Windows' Location
+  setting is off.
+- **ClamAV works on its own** (user: "adapt ClamAV and improve it"): **Check new downloads automatically** (opt-in) -
+  each new file in Downloads is scanned once it finishes downloading, a threat gives a tray notice and a line in
+  Security; **Update the virus list every day** (on). A scan that could not read a few files counts as finished and
+  says how many.
+- **Update selected** (user: "ability to update all or selected"): tick-boxes on programs, drivers and firmware,
+  **Select all**, **Update selected (n)** - programs one after another, then drivers and firmware together with one
+  Windows permission prompt - and **Update all programs**.
+- **One loading bar** (user: Intelligence had two bars): the shared bar at the top of a page only shows when the page
+  has no bar of its own (Intelligence's activity card, a disk clean, a ClamAV scan, an install).
+- **Sharper text** (user: "double check fonts"): Windows 11's own UI font (Segoe UI Variable; Segoe UI on Windows 10),
+  titles in its Display cut, and a tidier size scale (10.5 → 11, 12.5 → 12, 13.5 → 14, 23 → 24; numbers in cards 22).
+- **GUI review fixes:** What's running's last column header was cut off; About lists Security and ClamAV, Updates and
+  Windows bloat; the Free RAM result on the Overview has room for three lines.
+- **Uninstall:** a program file that only names its framework ("Electron", "Squirrel", "Java(TM) Platform SE binary")
+  or repeats the program's name is no longer shown as its description.
+- Tests: VpnTest (Wi-Fi text, leak verdicts, rows), ClamAV background watch, description rules; the UI test checks
+  the VPN rows, the ClamAV switches, tick / select all / untick on Updates, and one bar during a ClamAV scan.
+
 # YUMRAM 5.19.1 — The update button becomes a progress bar
 
 - **Updating shows as a loading bar** (user: the "Update to …" button should switch to a loading bar while it

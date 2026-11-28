@@ -1,0 +1,101 @@
+﻿#requires -Version 5.1
+# 5.21.0: Health check page (Core\HealthCheck.ps1 does the work in a background runspace). The score card has its own
+# progress bar (Intelligence style), so the shell's shared bar stays hidden here.
+
+function Update-YumHealthView {
+    param([hashtable]$State)
+    $ui=$State.Ui; $r=$State['Report']
+    $rank=@{Bad=0;Warning=1;Info=2;Good=3}
+    $rows=@(); if($r){ $rows=@(@($r.Items) | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf(@($r.Items),$_) }}) }
+    $sel=$ui.Items.SelectedItem
+    $ui.Items.ItemsSource=$null; $ui.Items.ItemsSource=$rows
+    if($null -ne $sel){ $pick=$rows | Where-Object { $_.Name -eq $sel.Name } | Select-Object -First 1; if($pick){ $ui.Items.SelectedItem=$pick } }
+    if($null -eq $ui.Items.SelectedItem -and $rows.Count){ $ui.Items.SelectedIndex=0 }
+    if([bool]$State['Busy']){ return }
+    if($null -eq $r){ $ui.Score.Text='--'; $ui.ScoreLabel.Text='not checked'; $ui.Status.Text='READY'; $ui.Detail.Text='Press Run health check.'; $ui.Bar.Value=0; $ui.Counts.Text=''; return }
+    $ui.Score.Text=[string]$r.Score; $ui.ScoreLabel.Text=[string]$r.Label.ToUpper()
+    $col=if($r.Score -ge 90){'Success'}elseif($r.Score -ge 75){'Brand'}elseif($r.Score -ge 55){'Warning'}else{'Danger'}
+    try{ $ui.Score.Foreground=$ui.Score.TryFindResource($col) }catch{}
+    $ui.Status.Text=$(if($r.Bad){'{0} THING{1} TO FIX' -f $r.Bad,$(if($r.Bad -eq 1){''}else{'S'})}elseif($r.Warning){'{0} THING{1} WORTH A LOOK' -f $r.Warning,$(if($r.Warning -eq 1){''}else{'S'})}else{'ALL GOOD'})
+    try{ $ui.Status.Foreground=$ui.Status.TryFindResource($(if($r.Bad){'Danger'}elseif($r.Warning){'Warning'}else{'Success'})) }catch{}
+    $ui.Detail.Text=('Checked {0:g}. Click a line to see what it means and open the page that fixes it.' -f [datetime]$r.Checked)
+    $ui.Counts.Text=('{0} to fix  •  {1} worth a look  •  {2} good' -f $r.Bad,$r.Warning,@($r.Items | Where-Object { $_.State -eq 'Good' }).Count)
+    $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=100
+    $ui.Details.Text=('Health score {0} ({1}) • {2} checks • {3:T}' -f $r.Score,$r.Label,@($r.Items).Count,[datetime]$r.Checked)
+}
+
+function Update-YumHealthExplanation {
+    param([hashtable]$State)
+    $ui=$State.Ui; $i=$ui.Items.SelectedItem; if($null -eq $i){ return }
+    $ui.ExplainTitle.Text=[string]$i.Name; $ui.ExplainText.Text=[string]$i.Text
+    $ui.ExplainAdviceLabel.Visibility=$(if([string]$i.Advice){'Visible'}else{'Collapsed'}); $ui.ExplainAdvice.Text=[string]$i.Advice
+    $ui.Act.Visibility=$(if([string]$i.Page){'Visible'}else{'Collapsed'}); $ui.Act.Content=[string]$i.ActionText; $ui.Act.Tag=$State
+}
+
+function Start-YumHealthCheck {
+    param([hashtable]$State)
+    if([bool]$State['Busy']){ return }
+    $ui=$State.Ui
+    $pr=[hashtable]::Synchronized(@{Done=0;Total=0;Step='Starting…';Cancel=$false})
+    $State.Busy=$true; $State.Progress=$pr; $State.Started=Get-Date
+    $ui.Reload.IsEnabled=$false; $ui.Status.Text='CHECKING YOUR PC'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}
+    $ui.Bar.IsIndeterminate=$true; $ui.Detail.Text='Starting…'; $ui.Details.Text='Health check running…'
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({
+        param([string]$Root,$Y,$P)
+        $mods=@('Core\TypeCache.ps1','Core\Logging.ps1','Core\Config.ps1','Core\Intelligence.ps1','Core\Native.ps1','Core\Safety.ps1','Core\ProcessGuide.ps1','Core\Purpose.ps1','Core\Startup.ps1','Core\Elevation.ps1','Core\WindowsBloat.ps1','Core\DiskCleanup.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\Vpn.ps1','Core\ClamAv.ps1','Core\DeviceUpdates.ps1','Core\HealthCheck.ps1')
+        foreach($m in $mods){ $f=Join-Path $Root $m; if(Test-Path -LiteralPath $f){ try{ . $f }catch{} } }
+        $script:Yum=$Y
+        Get-YumHealthReport -Progress $P
+    }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($pr)
+    $h=$ps.BeginInvoke()
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(300); $t.Tag=@{State=$State;Ps=$ps;Handle=$h;P=$pr}
+    $t.Add_Tick({param($s,$e)
+        $c=$s.Tag; $st=$c.State; $p=$c.P; $ui=$st.Ui
+        if(-not $c.Handle.IsCompleted){
+            if([int]$p.Total -gt 0){ $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=[math]::Min(99,100.0*([int]$p.Done+0.3)/[int]$p.Total) }
+            $ui.Detail.Text=('Checking {0}…  ({1} of {2})' -f $p.Step,[math]::Min([int]$p.Total,[int]$p.Done+1),[int]$p.Total)
+            return
+        }
+        $s.Stop(); $res=$null
+        try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Health check failed' -Exception $_.Exception }catch{} }
+        try{ $c.Ps.Dispose() }catch{}
+        $st.Busy=$false; $st.Progress=$null; $ui.Reload.IsEnabled=$true
+        if($null -ne $res){ $st.Report=$res; try{ Save-YumHealthLast -Report $res }catch{} } else { $ui.Status.Text='NOT CHECKED'; $ui.Detail.Text='The health check stopped - see the log, then try again.' }
+        Update-YumHealthView -State $st
+        try{ if($null -ne $res){ Show-YumToast -Text ('Health score {0} - {1}' -f $res.Score,$res.Label) } }catch{}
+    })
+    $t.Start()
+}
+
+function Get-YumHealthLastPath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'health-last.json') }
+function Save-YumHealthLast {
+    param($Report)
+    try{ ([pscustomobject]@{Score=$Report.Score;Label=$Report.Label;Bad=$Report.Bad;Warning=$Report.Warning;Checked=([datetime]$Report.Checked).ToString('o')} | ConvertTo-Json) | Set-Content -LiteralPath (Get-YumHealthLastPath) -Encoding UTF8 }catch{}
+}
+function Get-YumHealthLast {
+    try{ $p=Get-YumHealthLastPath; if([IO.File]::Exists($p)){ return (Get-Content -LiteralPath $p -Raw | ConvertFrom-Json) } }catch{}
+    return $null
+}
+
+function Show-YumHealth {
+    try {
+        [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Health.xaml')
+        $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+        $ui=@{}
+        foreach($n in 'Items','Reload','Score','ScoreLabel','Status','Detail','Counts','Bar','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Health page control missing: $n" } }
+        $state=@{Window=$window;Ui=$ui;Report=$null;Busy=$false;Progress=$null;Started=(Get-Date)}
+        $window.Tag=$state
+        foreach($c in 'Items','Reload','Act','Close'){ $ui[$c].Tag=$state }
+        $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumHealthExplanation -State $s.Tag }catch{} })
+        $ui.Act.Add_Click({param($s,$e) try{ $i=$s.Tag.Ui.Items.SelectedItem; if($i -and [string]$i.Page){ Open-YumPage -Key ([string]$i.Page) } }catch{} })
+        $ui.Reload.Add_Click({param($s,$e) try{ Start-YumHealthCheck -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
+        Update-YumHealthView -State $state
+        Start-YumHealthCheck -State $state
+        if(-not (Enter-YumPage -Key 'Health' -Window $window -Persistent)){
+            $window.Owner=$script:Yum.Window
+            [void]$window.ShowDialog()
+        }
+    } catch { Write-YumLogException -Context 'Health page failed' -Exception $_.Exception; Show-YumMessage -Message ("Health check could not be opened.`n`n{0}" -f $_.Exception.Message) -Title 'YUMRAM - Health check' -Buttons 'OK' -Icon 'Error' }
+}

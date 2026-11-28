@@ -59,7 +59,7 @@
                   <StackPanel>
                     <DockPanel>
                       <TextBlock x:Name="CleanProgressCount" DockPanel.Dock="Right" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                      <TextBlock x:Name="CleanProgressText" Text="" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="CleanProgressText" Text="" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </DockPanel>
                     <ProgressBar x:Name="CleanProgressBar" Margin="0,4,0,0" Maximum="100" Foreground="#A855F7"/>
                   </StackPanel>
@@ -138,6 +138,31 @@
                     </GridViewColumn>
                   </GridView></ListView.View>
                 </ListView>
+              </TabItem>
+              <!-- 5.21.0: duplicate files (true copies: same size, same SHA-256). One copy of each is always kept. -->
+              <TabItem Header="Duplicates">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="2,6,2,6">
+                    <Button x:Name="DupRemove" DockPanel.Dock="Right" Content="Move ticked copies to Recycle Bin" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" IsEnabled="False" ToolTip="The ticked copies go to the Recycle Bin (you can restore them). One copy of every file is always kept."/>
+                    <Button x:Name="DupScan" DockPanel.Dock="Right" Content="Find duplicates" Style="{StaticResource GhostButton}" ToolTip="Looks for files that are exactly the same (same size and same SHA-256) in the folder above. Files under 1 MB, Windows and program folders are skipped."/>
+                    <TextBlock x:Name="DupStatus" Text="Finds exact copies of files (1 MB and bigger) in the folder above - photos, videos, downloads saved twice." Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <ListView x:Name="DupList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.View><GridView>
+                      <GridViewColumn Header="" Width="36">
+                        <GridViewColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected, Mode=OneWay}" Tag="{Binding Key}" VerticalAlignment="Center"/></DataTemplate></GridViewColumn.CellTemplate>
+                      </GridViewColumn>
+                      <GridViewColumn Header="File" Width="300">
+                        <GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Folder}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></GridViewColumn.CellTemplate>
+                      </GridViewColumn>
+                      <GridViewColumn Header="" Width="90" DisplayMemberBinding="{Binding Note}"/>
+                      <GridViewColumn Header="Changed" Width="90" DisplayMemberBinding="{Binding Modified}"/>
+                      <GridViewColumn Header="Size" Width="110">
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" FontWeight="SemiBold" HorizontalAlignment="Right"/></DataTemplate></GridViewColumn.CellTemplate>
+                      </GridViewColumn>
+                    </GridView></ListView.View>
+                  </ListView>
+                </DockPanel>
               </TabItem>
             </TabControl>
           </DockPanel>

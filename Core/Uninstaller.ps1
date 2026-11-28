@@ -89,6 +89,21 @@ function Get-YumProgramMainExe {
     return ''
 }
 
+function Test-YumUsefulFileDescription {
+    # 5.19.2: a program file's own description is shown only when it says something new. Many apps are built on a
+    # framework that names the file after itself (GitHub Desktop said "Electron"), or just repeat the program name.
+    param([string]$Description,[string]$Name)
+    $d=([string]$Description).Trim(); if($d.Length -le 3){ return $false }
+    $generic='^(?i)(electron|squirrel|nw\.?js|node(\.js)?|chromium|cef(sharp)?|java\(tm\) platform se binary|openjdk platform binary|microsoft \.net host|\.net host|python|pythonw|qt\d*|unity|unreal engine|wrapper|bootstrapper|stub|launcher|setup|installer|uninstall(er)?|update(r)?|application|app|main|program)(\s+(app|application|binary|host|helper))?$'
+    if($d -match $generic){ return $false }
+    # One short code word ("LGHUB") says less than the program's name.
+    if($d -notmatch '\s' -and $d.Length -lt ([string]$Name).Length){ return $false }
+    $norm={ param($s) (([string]$s).ToLowerInvariant() -replace '\s+v?\d[\w\.\-]*$','' -replace '\b(application|app|utility|program|software|client|tool)\b','' -replace '[^a-z0-9]','') }
+    $dn=& $norm $d; $nn=& $norm $Name
+    if(-not $dn -or $dn -eq $nn -or ($nn -and ($nn.Contains($dn) -or $dn.Contains($nn)))){ return $false }
+    return $true
+}
+
 function Get-YumProgramDescription {
     # Offline, instant: what the program is, in plain words.
     param($Program)
@@ -100,7 +115,7 @@ function Get-YumProgramDescription {
     if($exe){ try{ $vi=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe); $fileDesc=([string]$vi.FileDescription).Trim() }catch{} }
     $known=$null; try{ if(Get-Command Get-YumKnownApp -ErrorAction SilentlyContinue){ $known=Get-YumKnownApp -Name $(if($exe){[IO.Path]::GetFileNameWithoutExtension($exe)}else{$name}) -Path $exe -Publisher $pub -DisplayName $name } }catch{}
     if($null -ne $known -and [string]$known.What){ $parts+=('{0}: {1}' -f $known.Label,$known.What) }
-    elseif($fileDesc -and $fileDesc -ne $name -and $fileDesc.Length -gt 3 -and $fileDesc -notmatch '^(?i)(setup|installer|launcher|application)$'){ $parts+=('Its program file calls itself "{0}".' -f $fileDesc) }
+    elseif(Test-YumUsefulFileDescription -Description $fileDesc -Name $name){ $parts+=('Its program file calls itself "{0}".' -f $fileDesc) }
     $kind=Get-YumProgramKind -Name $name -Publisher $pub
     if($kind){ $parts+=$kind.Text }
     if($pub){ $parts+=('Made by {0}.' -f $pub.Trim().TrimEnd('.')) }

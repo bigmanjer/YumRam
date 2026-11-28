@@ -116,7 +116,7 @@
                   <GridViewColumn Header="What" Width="280">
                     <GridViewColumn.CellTemplate><DataTemplate>
                       <StackPanel Margin="0,2" ToolTip="{Binding Path}">
-                        <TextBlock Text="{Binding ShortPath}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding ShortPath}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{Binding Line2}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                       </StackPanel>
                     </DataTemplate></GridViewColumn.CellTemplate>
