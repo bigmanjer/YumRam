@@ -263,17 +263,19 @@ function Invoke-YumClamBackground {
             if(-not $bg.Handle.IsCompleted){ return }
             $res=$null; try{ $res=$bg.Ps.EndInvoke($bg.Handle) | Select-Object -Last 1 }catch{}; try{ $bg.Ps.Dispose() }catch{}
             $op=$bg.Op; $bg.Ps=$null; $bg.Op=''
-            if($op -eq 'watch' -and $null -ne $res){
+            if($op -in 'watch','usb','weekly' -and $null -ne $res){
                 $found=@($res.Found)
-                try{ Write-YumLog ('ClamAV checked {0} new download(s): {1}' -f @($bg.Files).Count,$(if($found.Count){($found | ForEach-Object { $_.Threat+' in '+$_.Path }) -join '; '}else{'clean'})) }catch{}
+                $what=switch($op){ 'usb'{ [string]$bg['Source'] }; 'weekly'{ 'the weekly quick scan' }; default{ 'a new download' } }
+                try{ Write-YumLog ('ClamAV checked {0} ({1} files): {2}' -f $what,[int]$res.Files,$(if($found.Count){($found | ForEach-Object { $_.Threat+' in '+$_.Path }) -join '; '}else{'clean'})) }catch{}
+                if(-not $found.Count -and $op -ne 'watch'){ try{ Show-YumTrayNotice -Title 'YUMRAM - ClamAV' -Text ('Nothing found in {0} ({1:N0} files checked).' -f $what,[int]$res.Files) }catch{} }
                 if($found.Count){
                     $names=($found | ForEach-Object { [IO.Path]::GetFileName([string]$_.Path) }) -join ', '
-                    try{ Show-YumTrayNotice -Title 'YUMRAM - ClamAV found a threat' -Text ('In a new download: {0}. Open Security to move it to quarantine. Do not open it.' -f $names) }catch{}
+                    try{ Show-YumTrayNotice -Title 'YUMRAM - ClamAV found a threat' -Text ('In {0}: {1}. Open Security to move it to quarantine. Do not open it.' -f $what,$names) }catch{}
                     try{ Show-YumToast -Text ('ClamAV found a threat in {0}' -f $names) }catch{}
                     $sec=$script:Yum.Pages['Security']
                     if($null -ne $sec -and $null -ne $sec.Window.Tag){
                         $st=$sec.Window.Tag
-                        $st.ClamFound=@(@($st.ClamFound)+@($found | ForEach-Object { New-YumSecurityRow -Area 'Virus scan' -Name ('ClamAV found: {0}' -f [IO.Path]::GetFileName([string]$_.Path)) -State 'Bad' -Text ('{0} in {1} (new download)' -f $_.Threat,$_.Path) -Advice 'Move it to quarantine: it cannot run from there, and you can put it back if it turns out to be a false alarm.' -Action 'quarantine' -ActionText 'Move to quarantine' -Data $_ -StateText 'Virus' }))
+                        $st.ClamFound=@(@($st.ClamFound)+@($found | ForEach-Object { New-YumSecurityRow -Area 'Virus scan' -Name ('ClamAV found: {0}' -f [IO.Path]::GetFileName([string]$_.Path)) -State 'Bad' -Text ('{0} in {1} ({2})' -f $_.Threat,$_.Path,$what) -Advice 'Move it to quarantine: it cannot run from there, and you can put it back if it turns out to be a false alarm.' -Action 'quarantine' -ActionText 'Move to quarantine' -Data $_ -StateText 'Virus' }))
                         try{ Update-YumSecurityList -State $st }catch{}
                     }
                     $script:Yum['ClamWatchFound']=@(@($script:Yum['ClamWatchFound'])+$found | Where-Object { $null -ne $_ })
@@ -293,6 +295,35 @@ function Invoke-YumClamBackground {
         if($script:Yum.Config['ClamAutoUpdate'] -ne $false -and $db.Ready -and $db.AgeDays -gt 1){
             $cs=Get-YumClamAvState; $last=[datetime]::MinValue; try{ if($cs -and $cs.PSObject.Properties['AutoUpdateTry']){ $last=[datetime]$cs.AutoUpdateTry } }catch{}
             if(((Get-Date)-$last).TotalHours -ge 6){ Set-YumClamAvState -Values @{AutoUpdateTry=(Get-Date).ToString('o')}; & $start 'update' { param($a) Update-YumClamAvDatabase } $null; return }
+        }
+        # 5.25.1: USB drives (opt-in) - a stick plugged in while YUMRAM runs gets its risky files checked.
+        if($script:Yum.Config['ClamScanUsb'] -eq $true -and $db.HasAny){
+            $drives=@(Get-YumRemovableDrives)
+            if($null -eq $bg['UsbSeen']){ $bg.UsbSeen=@{}; foreach($d in $drives){ $bg.UsbSeen[$d.Key]=$true } }   # already plugged in when it started: not checked
+            foreach($k in @($bg.UsbSeen.Keys)){ if(@($drives | Where-Object { $_.Key -eq $k }).Count -eq 0){ [void]$bg.UsbSeen.Remove($k) } }   # unplugged: checked again next time
+            $new=$drives | Where-Object { -not $bg.UsbSeen.ContainsKey($_.Key) } | Select-Object -First 1
+            if($new){
+                $bg.UsbSeen[$new.Key]=$true; $bg.Source=('USB drive {0}{1}' -f $new.Root.TrimEnd('\'),$(if($new.Label){' ('+$new.Label+')'}else{''}))
+                try{ Show-YumToast -Text ('ClamAV is checking {0}…' -f $bg.Source) }catch{}
+                $sh=[hashtable]::Synchronized(@{Files=0;Current='';Phase='';Cancel=$false;Kind='Usb';Found=[System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))})
+                & $start 'usb' { param($a) $files=@(Get-YumUsbRiskyFiles -Root $a.Root); if(-not $files.Count){ return [pscustomobject]@{Success=$true;Files=0;Found=@()} }; Invoke-YumClamScan -Targets $files -Shared $a.Shared } @{Root=$new.Root;Shared=$sh}
+                return
+            }
+        }
+        # 5.25.1: weekly quick scan (opt-in) - when the last Quick / Full scan is a week old; on mains power, never in a game.
+        if($script:Yum.Config['ClamWeeklyScan'] -eq $true -and $db.Ready){
+            $cs=Get-YumClamAvState; $lastReal=[datetime]::MinValue; $lastTry=[datetime]::MinValue
+            try{ if($cs -and $cs.PSObject.Properties['LastRealScan']){ $lastReal=[datetime]$cs.LastRealScan } }catch{}
+            try{ if($cs -and $cs.PSObject.Properties['WeeklyTry']){ $lastTry=[datetime]$cs.WeeklyTry } }catch{}
+            $onPower=$true; try{ $onPower=([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline') }catch{}
+            $gaming=$false; try{ $gaming=[bool]($script:Yum.Snapshot -and $script:Yum.Snapshot.Game -and $script:Yum.Snapshot.Game.Detected) }catch{}
+            if(((Get-Date)-$lastReal).TotalDays -ge 7 -and ((Get-Date)-$lastTry).TotalHours -ge 20 -and $onPower -and -not $gaming){
+                Set-YumClamAvState -Values @{WeeklyTry=(Get-Date).ToString('o')}
+                $sh=[hashtable]::Synchronized(@{Files=0;Current='';Phase='';Cancel=$false;Kind='Quick';Found=[System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))})
+                try{ Show-YumToast -Text 'ClamAV weekly quick scan started (in the background)' }catch{}
+                & $start 'weekly' { param($a) Invoke-YumClamScan -Targets (Get-YumClamScanTargets -Kind Quick) -Shared $a.Shared } @{Shared=$sh}
+                return
+            }
         }
         # 2. New downloads.
         if($script:Yum.Config['ClamWatchDownloads'] -ne $true -or -not $db.HasAny){ return }
@@ -419,7 +450,7 @@ function Show-YumSecurity {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Security.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Sections','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
+        foreach($n in 'Items','Sections','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamUsb','ClamWeekly','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
         $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();Privacy=@();Exposure=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
         $ui.Sections.Tag=$state; $ui.Sections.Add_SelectionChanged({param($s,$e) try{ if($e.OriginalSource -eq $s){ Update-YumSecurityList -State $s.Tag; if($s.Tag.Ui.Items.Items.Count -and $null -eq $s.Tag.Ui.Items.SelectedItem){ $s.Tag.Ui.Items.SelectedIndex=0 } } }catch{} })   # 5.25.0 sections
@@ -444,6 +475,10 @@ function Show-YumSecurity {
         $ui.ClamWatch.IsChecked=($script:Yum.Config['ClamWatchDownloads'] -eq $true); $ui.ClamAuto.IsChecked=($script:Yum.Config['ClamAutoUpdate'] -ne $false)
         $ui.ClamWatch.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamWatchDownloads']=[bool]$s.IsChecked; [void](Save-YumConfig); try{ Show-YumToast -Text $(if($s.IsChecked){'New downloads will be checked by ClamAV'}else{'New downloads are no longer checked'}) }catch{} }catch{} })
         $ui.ClamAuto.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamAutoUpdate']=[bool]$s.IsChecked; [void](Save-YumConfig) }catch{} })
+        # 5.25.1: USB drives and a weekly quick scan (both opt-in).
+        $ui.ClamUsb.IsChecked=($script:Yum.Config['ClamScanUsb'] -eq $true); $ui.ClamWeekly.IsChecked=($script:Yum.Config['ClamWeeklyScan'] -eq $true)
+        $ui.ClamUsb.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamScanUsb']=[bool]$s.IsChecked; [void](Save-YumConfig); try{ Show-YumToast -Text $(if($s.IsChecked){'USB drives you plug in will be checked by ClamAV'}else{'USB drives are no longer checked'}) }catch{} }catch{} })
+        $ui.ClamWeekly.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamWeeklyScan']=[bool]$s.IsChecked; [void](Save-YumConfig); try{ Show-YumToast -Text $(if($s.IsChecked){'ClamAV will run a quick scan once a week'}else{'Weekly quick scan turned off'}) }catch{} }catch{} })
         $ui.ClamStop.Add_Click({param($s,$e) try{ $sh=$s.Tag['ClamShared']; if($sh){ $sh.Cancel=$true }; $s.Tag.Ui.ClamStatus.Text='Stopping…' }catch{} })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Start-YumSecurityLoad -State $state

@@ -46,4 +46,15 @@ Assert-That ($ex.Count -le 1 -and ($ex.Count -eq 0 -or $ex[0].Area -eq 'Network'
 $sp=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\SecurityPage.ps1'))
 Assert-That ($sp -match 'function Get-YumSecuritySection' -and $sp -match "'virustotal'" -and $sp -match 'virustotal\.com/gui/file/\{0\}' -and $sp -match 'Get-FileHash') 'Sections and the VirusTotal hash lookup are wired.'
 Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Security.xaml')) -match 'x:Name="Sections"') 'The Security page has its section tabs.'
+# --- 5.25.1: USB drives and the weekly scan
+. (Join-Path $repoRoot 'Core\ClamAv.ps1')
+$ud=Join-Path $env:TEMP ('yumusb-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory "$ud\a\b\c\d\e" | Out-Null
+try{
+    foreach($n in 'setup.exe','photo.jpg','autorun.inf','a\run.lnk','a\b\c\d\e\deep.exe'){ [IO.File]::WriteAllText((Join-Path $ud $n),'x') }
+    $risky=@(Get-YumUsbRiskyFiles -Root $ud | ForEach-Object { [IO.Path]::GetFileName($_) })
+    Assert-That (($risky -contains 'setup.exe') -and ($risky -contains 'autorun.inf') -and ($risky -contains 'run.lnk') -and ($risky -notcontains 'photo.jpg') -and ($risky -notcontains 'deep.exe')) ('USB check picks files that can run, four folders deep: {0}' -f ($risky -join ', '))
+    Assert-That (@(Get-YumUsbRiskyFiles -Root $ud -MaxFiles 1).Count -eq 1) 'The USB check is capped.'
+} finally { Remove-Item -LiteralPath $ud -Recurse -Force -ErrorAction SilentlyContinue }
+Assert-That ($sp -match "ClamScanUsb" -and $sp -match "ClamWeeklyScan" -and $sp -match "PowerLineStatus" -and $sp -match 'Get-YumRemovableDrives') 'USB and weekly scans are wired, weekly only on mains power.'
+Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'Core\ClamAv.ps1')) -match 'LastRealScan') 'The weekly scan counts from the last Quick / Full scan.'
 Write-Host 'Release525Test passed (new GitHub home with fallback, Security sections, privacy, exposure, VirusTotal).'

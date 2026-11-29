@@ -179,6 +179,31 @@ function Get-YumClamScanTargets {
     return ,$t.ToArray()
 }
 
+function Get-YumRemovableDrives {
+    # USB sticks and memory cards that are plugged in and readable. Key = letter + label + size (a different stick in
+    # the same slot is a new drive).
+    @([IO.DriveInfo]::GetDrives() | Where-Object { try{ $_.DriveType -eq 'Removable' -and $_.IsReady }catch{ $false } } | ForEach-Object {
+        [pscustomobject]@{Root=$_.RootDirectory.FullName;Label=$(try{[string]$_.VolumeLabel}catch{''});SizeGB=$(try{[math]::Round($_.TotalSize/1GB,1)}catch{0});Key=('{0}|{1}|{2}' -f $_.Name,$(try{$_.VolumeLabel}catch{''}),$(try{$_.TotalSize}catch{0}))}
+    })
+}
+
+function Get-YumUsbRiskyFiles {
+    # 5.25.1 (security suites' "scan USB drives"): the files on a stick that can run or trick you into running them -
+    # programs, scripts, shortcuts, autorun, Office files with macros, archives. Four folders deep, at most 3,000 files,
+    # so a big photo or video stick is checked in seconds instead of an hour.
+    param([Parameter(Mandatory=$true)][string]$Root,[int]$MaxFiles=3000,[int]$MaxDepth=4)
+    $ext='^(?i)\.(exe|dll|scr|com|pif|msi|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|lnk|jar|inf|reg|docm|xlsm|pptm|zip|rar|7z|iso)$'
+    $out=New-Object System.Collections.Generic.List[string]
+    $q=New-Object System.Collections.Generic.Queue[object]; $q.Enqueue(@($Root,0))
+    while($q.Count -and $out.Count -lt $MaxFiles){
+        $it=$q.Dequeue(); $dir=[string]$it[0]; $depth=[int]$it[1]
+        try{ foreach($f in [IO.Directory]::GetFiles($dir)){ if([IO.Path]::GetExtension($f) -match $ext -or [IO.Path]::GetFileName($f) -ieq 'autorun.inf'){ $out.Add($f); if($out.Count -ge $MaxFiles){ break } } } }catch{}
+        if($depth -ge $MaxDepth){ continue }
+        try{ foreach($d in [IO.Directory]::GetDirectories($dir)){ $n=[IO.Path]::GetFileName($d); if($n -in 'System Volume Information','$RECYCLE.BIN'){ continue }; try{ if(([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) -ne 0){ continue } }catch{ continue }; $q.Enqueue(@($d,($depth+1))) } }catch{}
+    }
+    return $out.ToArray()   # (no leading comma: callers pipe it or wrap it in @())
+}
+
 function ConvertFrom-YumClamScanOutput {
     # clamscan prints "C:\path\file.exe: Win.Trojan.Agent-123 FOUND" for each detection.
     param([string[]]$Lines)
@@ -220,7 +245,9 @@ function Invoke-YumClamScan {
     $errs=0; foreach($x in $log){ if($x -match '^Total errors:\s*(\d+)'){ $errs=[int]$Matches[1] } }
     $ok=($exit -in 0,1) -or [bool]$Shared['Cancel'] -or ($exit -eq 2 -and [int]$Shared.Files -gt 0)
     $msg=if($Shared['Cancel']){'Stopped.'}elseif($exit -eq 2 -and $Shared.Files -eq 0){ 'ClamAV could not scan: {0}' -f (($err -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1) -replace '^\s*ERROR:\s*','') }else{''}
-    Set-YumClamAvState -Values @{LastScan=(Get-Date).ToString('o');LastScanFiles=[int]$Shared.Files;LastScanFound=[int]$Shared.Found.Count;LastScanKind=[string]$Shared['Kind']}
+    $vals=@{LastScan=(Get-Date).ToString('o');LastScanFiles=[int]$Shared.Files;LastScanFound=[int]$Shared.Found.Count;LastScanKind=[string]$Shared['Kind']}
+    if([string]$Shared['Kind'] -in 'Quick','Full' -and -not $Shared['Cancel']){ $vals.LastRealScan=(Get-Date).ToString('o') }   # 5.25.1: the weekly scan counts from here
+    Set-YumClamAvState -Values $vals
     return [pscustomobject]@{Success=$ok;Exit=$exit;Files=[int]$Shared.Files;Found=@($Shared.Found);Message=$msg;Log=$p.Log;Errors=$errs}
 }
 

@@ -1,5 +1,13 @@
 # Changelog
 
+# YUMRAM 5.25.1 — ClamAV checks USB drives and runs a weekly scan
+
+- **USB drives** (security suites' "scan removable drives"; opt-in in Security › ClamAV): a USB stick or memory card
+  plugged in while YUMRAM runs gets the files that can run checked - programs, scripts, shortcuts, autorun, Office
+  files with macros, archives - up to 3,000 files, four folders deep, so a photo stick takes seconds. A note says what
+  was found (or that it is clean); finds go to the Security page with Move to quarantine.
+- **Weekly quick scan** (opt-in): when the last Quick or Full scan is a week old, ClamAV runs a quick scan in the
+  background - only on mains power and never during a game - and tells you the result.
 # YUMRAM 5.25.0 — New home on GitHub, a better Security page
 
 - **Updates keep working after the move** (user: "the repository got moved - users that have the program must not be
