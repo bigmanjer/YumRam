@@ -30,7 +30,7 @@ try{
     Assert-That (-not ($entries | Where-Object { $_ -match '(^|[\\/])(config|stats|intelligence-db)\.json$' })) 'The package must never contain user data.'
     $feed=Join-Path $dist 'latest.json'
     $zipUri=([uri]$zip).AbsoluteUri;$sumsUri=([uri](Join-Path $dist 'SHA256SUMS.txt')).AbsoluteUri
-    [IO.File]::WriteAllText($feed,(@{tag_name='v9.9.9';body='Test notes';html_url='https://github.com/bigmanjer/YumRam/releases/tag/v9.9.9';assets=@(@{name='YUMRAM-9.9.9.zip';browser_download_url=$zipUri},@{name='SHA256SUMS.txt';browser_download_url=$sumsUri})} | ConvertTo-Json -Depth 4))
+    [IO.File]::WriteAllText($feed,(@{tag_name='v9.9.9';body='Test notes';html_url='https://github.com/bmjsoftware/YumRam/releases/tag/v9.9.9';assets=@(@{name='YUMRAM-9.9.9.zip';browser_download_url=$zipUri},@{name='SHA256SUMS.txt';browser_download_url=$sumsUri})} | ConvertTo-Json -Depth 4))
 
     # 3. Check + tampered install + real install, inside the installed copy (as YUMRAM would).
     $driver=Join-Path $work 'driver.ps1'

@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Please **do not** open a public issue for a security problem. Use GitHub's private reporting instead:
-**Security › Report a vulnerability** on https://github.com/bigmanjer/YumRam. Include the YUMRAM version
+**Security › Report a vulnerability** on https://github.com/bmjsoftware/YumRam. Include the YUMRAM version
 (About page), what you did and what happened. You will get an answer as soon as possible.
 
 ## Supported versions

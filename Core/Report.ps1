@@ -44,7 +44,7 @@ function Get-YumReportUrl {
     # Builds the pre-filled issue URL. GitHub accepts about 8 KB of URL, so the log is shortened from the top.
     param([string]$What='',[switch]$NoLog,$Details)
     if($null -eq $Details){$Details=Get-YumReportDetails}
-    $repo='bigmanjer/YumRam';try{if($script:Yum.Config['UpdateRepository']){$repo=[string]$script:Yum.Config['UpdateRepository']}}catch{}
+    $repo='bmjsoftware/YumRam';try{if($script:Yum.Config['UpdateRepository']){$repo=[string]$script:Yum.Config['UpdateRepository']}}catch{}
     $title='[From app] '
     $build={ param([string]$LogText)
         $q=[ordered]@{template='bug_report.yml';title=$title;version=[string]$Details.Version;admin=[string]$Details.Admin;pc=[string]$Details.Pc}
@@ -71,7 +71,7 @@ function Open-YumReportProblem {
         return $true
     }catch{
         try{Write-YumLogException -Context 'Report a problem failed' -Exception $_.Exception}catch{}
-        try{Start-Process 'https://github.com/bigmanjer/YumRam/issues/new/choose'}catch{}
+        try{Start-Process 'https://github.com/bmjsoftware/YumRam/issues/new/choose'}catch{}
         return $false
     }
 }

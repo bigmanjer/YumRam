@@ -842,7 +842,7 @@ function Show-YumAbout {
         $closeButton.Add_Click({param($s,$e)try{$s.Tag.Close()}catch{}})
         $window.FindName('OpenFolder').Add_Click({try{Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f [string]$script:Yum.ConfigDirectory)}catch{Write-YumLogException -Context 'Open YUMRAM folder failed' -Exception $_.Exception}})
         $window.FindName('OpenLog').Add_Click({try{$log=[string](Get-YumLogPath);if(Test-Path -LiteralPath $log){Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $log)}else{Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f [string]$script:Yum.ConfigDirectory)}}catch{Write-YumLogException -Context 'Open log failed' -Exception $_.Exception}})
-        $window.FindName('OpenProject').Add_Click({try{Start-Process 'https://github.com/bigmanjer/YumRam'}catch{}})
+        $window.FindName('OpenProject').Add_Click({try{Start-Process 'https://github.com/bmjsoftware/YumRam'}catch{}})
         $rp=$window.FindName('ReportProblem');if($null -ne $rp){$rp.Add_Click({[void](Open-YumReportProblem)})}
         # 5.21.1: donation button - only shown when a donation link is set (Config DonateUrl), only known donation sites.
         try{ $dn=$window.FindName('Donate'); $du=Get-YumDonateUrl; if($null -ne $dn -and $du){ $dn.Visibility='Visible'; $dn.Tag=$du; $dn.ToolTip=('YUMRAM is free. If it helps you, you can support it: {0}' -f $du); $dn.Add_Click({param($s,$e) try{ Start-Process ([string]$s.Tag) }catch{} }) } }catch{}

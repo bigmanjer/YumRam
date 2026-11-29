@@ -6,11 +6,11 @@
 
 **Keeps your Windows PC fast by keeping RAM free and the CPU fair — automatically.**
 
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE) [![Version](https://img.shields.io/badge/version-5.24.0-a855f7)](CHANGELOG.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE) [![Version](https://img.shields.io/badge/version-5.25.0-a855f7)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
-[Download](https://github.com/bigmanjer/YumRam/releases/latest) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq)
+[Download](https://github.com/bmjsoftware/YumRam/releases/latest) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq)
 
 <img src="Docs/Screenshots/Overview.png" alt="YUMRAM Overview: RAM and CPU rings, usage graph, one-click reclaim" width="880">
 
@@ -79,7 +79,7 @@ Pictures: version 5.23.0, captured with `Tools\Capture-Screenshots.ps1` (user an
 
 ## Install
 
-1. Download **`YUMRAM-Setup-<version>.exe`** from [Releases](https://github.com/bigmanjer/YumRam/releases/latest).
+1. Download **`YUMRAM-Setup-<version>.exe`** from [Releases](https://github.com/bmjsoftware/YumRam/releases/latest).
 2. Run it. It installs for your user only (no administrator needed), adds YUMRAM to the Start menu and
    to **Settings › Apps** (where you can uninstall it).
 3. Set your memory goal on the Overview and press **Start Monitoring**.
@@ -150,7 +150,7 @@ No. YUMRAM never touches the game process; it only lowers background programs.
 
 <details><summary><b>Something went wrong.</b></summary>
 Open <b>About › Log</b> (or <code>YUMRAM.log</code> in the YUMRAM folder) and
-<a href="https://github.com/bigmanjer/YumRam/issues/new/choose">open an issue</a> with the last lines.
+<a href="https://github.com/bmjsoftware/YumRam/issues/new/choose">open an issue</a> with the last lines.
 </details>
 
 ## Development

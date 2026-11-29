@@ -1,0 +1,49 @@
+﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+# 5.25.0: the project moved to github.com/bmjsoftware/YumRam - updates and links follow it, the old address stays a
+# fallback; Security page sections, privacy (camera / microphone / location), network exposure, VirusTotal by hash.
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$repoRoot=Split-Path -Parent $PSScriptRoot
+function Assert-That([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
+. (Join-Path $repoRoot 'App\Bootstrap.ps1'); Initialize-YumConfig
+foreach($m in 'Core\Updates.ps1','Core\Security.ps1'){ . (Join-Path $repoRoot $m) }
+
+# --- the move
+$script:Yum.Config['UpdateFeedUrl']=''
+$script:Yum.Config['UpdateRepository']='bigmanjer/YumRam'
+$urls=@(Get-YumUpdateFeedUrls)
+Assert-That ($urls[0] -eq 'https://api.github.com/repos/bmjsoftware/YumRam/releases/latest') 'A saved old address asks the new home first.'
+Assert-That (@($urls | Where-Object { $_ -match 'bigmanjer/YumRam' }).Count -eq 1) 'The old address stays a fallback.'
+$script:Yum.Config['UpdateRepository']='someone/Fork'
+Assert-That ((@(Get-YumUpdateFeedUrls))[0] -match 'someone/Fork') 'A deliberately chosen repository (a fork) is respected.'
+$script:Yum.Config['UpdateFeedUrl']='file:///C:/nothing.json'
+Assert-That (@(Get-YumUpdateFeedUrls).Count -eq 1) 'A test / mirror feed is used alone.'
+$script:Yum.Config['UpdateFeedUrl']=''
+$def=Get-Content -LiteralPath (Join-Path $repoRoot 'Config\default-config.json') -Raw | ConvertFrom-Json
+Assert-That ([string]$def.UpdateRepository -eq 'bmjsoftware/YumRam' -and [string]$def.CommunityFeedUrl -match 'bmjsoftware/YumRam') 'New installs use the new home.'
+$left=@(Get-ChildItem (Join-Path $repoRoot 'Core'),(Join-Path $repoRoot 'UI'),(Join-Path $repoRoot 'Launcher'),(Join-Path $repoRoot 'Tools') -Recurse -File -Include *.ps1,*.cs,*.xaml | Where-Object { [IO.File]::ReadAllText($_.FullName) -match 'github\.com/bigmanjer|bigmanjer/YumRam' -and $_.Name -ne 'Updates.ps1' })
+Assert-That ($left.Count -eq 0) ('Old GitHub address still used in: {0}' -f (($left | ForEach-Object Name) -join ', '))
+
+# Fallback really falls back: a dead first address, a working second (local files).
+$dir=Join-Path $env:TEMP ('yum525-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $dir | Out-Null
+try{
+    $good=Join-Path $dir 'good.json'; [IO.File]::WriteAllText($good,'{"tag_name":"v1.0.0","body":"","html_url":"x","assets":[]}')
+    function Get-YumUpdateFeedUrls { return @(('file:///'+(Join-Path $dir 'missing.json').Replace('\','/')),('file:///'+$good.Replace('\','/'))) }
+    $i=Get-YumUpdateInfo
+    Assert-That ([string]$i.Latest -eq '1.0.0' -and $i.Status -eq 'UpToDate') ('The second address answers when the first fails ({0}: {1}).' -f $i.Status,$i.Message)
+} finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+
+# --- Security: privacy, exposure, sections, VirusTotal
+$pr=@(Get-YumPrivacyRows)
+Assert-That ($pr.Count -eq 3 -and @($pr | Where-Object { $_.Area -ne 'Privacy' -or [string]$_.Action -notlike 'open:ms-settings:privacy-*' }).Count -eq 0) 'Camera, microphone and location each get a Privacy line with a settings button.'
+Assert-That ((Format-YumAgo ((Get-Date).AddHours(-3))) -eq '3 hours ago' -and (Format-YumAgo ((Get-Date).AddDays(-5))) -eq '5 days ago') 'Times read like people talk.'
+Assert-That (Test-YumOddProgramPlace "$env:TEMP\x\evil.exe") 'A program in Temp is unusual.'
+Assert-That (-not (Test-YumOddProgramPlace 'C:\Program Files\Google\Chrome\Application\chrome.exe')) 'A program in Program Files is not.'
+$ex=@(Get-YumNetworkExposureRows)
+Assert-That ($ex.Count -le 1 -and ($ex.Count -eq 0 -or $ex[0].Area -eq 'Network')) 'Network exposure is one Network line.'
+$sp=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\SecurityPage.ps1'))
+Assert-That ($sp -match 'function Get-YumSecuritySection' -and $sp -match "'virustotal'" -and $sp -match 'virustotal\.com/gui/file/\{0\}' -and $sp -match 'Get-FileHash') 'Sections and the VirusTotal hash lookup are wired.'
+Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Security.xaml')) -match 'x:Name="Sections"') 'The Security page has its section tabs.'
+Write-Host 'Release525Test passed (new GitHub home with fallback, Security sections, privacy, exposure, VirusTotal).'

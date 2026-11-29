@@ -14,7 +14,7 @@ CPU only when at least 3 different submissions exist (Contributors). Publish by 
 
   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Build-CommunityKnowledge.ps1 -GitHubIssues
 #>
-param([string]$ExportFile='',[switch]$GitHubIssues,[string]$Repo='bigmanjer/YumRam',[string]$Out='')
+param([string]$ExportFile='',[switch]$GitHubIssues,[string]$Repo='bmjsoftware/YumRam',[string]$Out='')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if(-not $Out){$Out=Join-Path $root 'Community\cpu-community.json'}

@@ -35,13 +35,40 @@ function ConvertTo-YumQuarantineRows {
     })
 }
 
+function Get-YumSecuritySection {
+    # Which tab a line belongs to.
+    param($Row)
+    switch([string]$Row.Area){
+        { $_ -in 'Protection','Windows' } { return 'Protection' }
+        { $_ -in 'Threat check','Virus scan','Quarantine' } { return 'Threats' }
+        'Network' { return 'Network' }
+        'Privacy' { return 'Privacy' }
+        'Browser' { return 'Browsers' }
+        default { return 'Protection' }
+    }
+}
+
 function Update-YumSecurityList {
     param([hashtable]$State)
     $ui=$State.Ui
-    $rows=@(@($State.Checks)+@($State.Net)+@($State.Threats)+@($State.Ext)+@($State.ClamFound)+@($State.Quarantine) | Where-Object { $null -ne $_ })
+    $rows=@(@($State.Checks)+@($State.Net)+@($State.Exposure)+@($State.Threats)+@($State.Ext)+@($State.ClamFound)+@($State.Quarantine)+@($State.Privacy) | Where-Object { $null -ne $_ })
     # Problems first, then the rest in their order.
     $rank=@{Bad=0;Warning=1;Info=2;Good=3}
     $rows=@($rows | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf($rows,$_) }})
+    # 5.25.0: sections (tabs above the list) - each shows how many lines need a look.
+    try{
+        $sec=$ui['Sections']
+        if($null -ne $sec){
+            $want=[string]$sec.SelectedItem.Tag
+            foreach($ti in @($sec.Items)){
+                $tag=[string]$ti.Tag; $mine=@($rows | Where-Object { (Get-YumSecuritySection $_) -eq $tag -or $tag -eq 'All' })
+                $n=@($mine | Where-Object { $_.State -in 'Bad','Warning' }).Count
+                $label=switch($tag){ 'Threats'{'Threats & scans'}; default{$tag} }
+                $ti.Header=$(if($n){'{0} ({1})' -f $label,$n}else{$label})
+            }
+            if($want -and $want -ne 'All'){ $rows=@($rows | Where-Object { (Get-YumSecuritySection $_) -eq $want }) }
+        }
+    }catch{}
     $sel=$ui.Items.SelectedItem
     $ui.Items.ItemsSource=$null; $ui.Items.ItemsSource=$rows
     if($null -ne $sel){ foreach($r in $rows){ if([string]$r.Name -eq [string]$sel.Name -and [string]$r.Area -eq [string]$sel.Area){ $ui.Items.SelectedItem=$r; break } } }
@@ -105,6 +132,10 @@ function Start-YumSecurityLoad {
     Start-YumSecurityJob -State $State -Argument $State['Conn'] -Work { param($c) $pl=Get-YumNetworkPlace; $tun=@(Get-YumVpnTunnels); $hs=@((Get-YumVpnState).HomeOrgs); @(New-YumVpnRows -Place $pl -Tunnels $tun -Conn $c -HomeOrgs $hs) } -Done {
         param($st,$res) $st.Net=@($res | Where-Object { $null -ne $_ }); Update-YumSecurityList -State $st
     }
+    # 5.25.0: camera / microphone / location history, and programs that accept connections from the network.
+    Start-YumSecurityJob -State $State -Work { param($a) [pscustomobject]@{Privacy=@(Get-YumPrivacyRows);Exposure=@(Get-YumNetworkExposureRows)} } -Done {
+        param($st,$res) $r=$res | Select-Object -Last 1; if($r){ $st.Privacy=@($r.Privacy | Where-Object { $null -ne $_ }); $st.Exposure=@($r.Exposure | Where-Object { $null -ne $_ }) }; Update-YumSecurityList -State $st
+    }
     # 5.22.1: browser extensions - which ones did not come from the official store.
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumBrowserExtensions) } -Done { param($st,$res) $st.Ext=@(ConvertTo-YumExtensionRows -Extensions @($res | Where-Object { $null -ne $_ })); Update-YumSecurityList -State $st }
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumThreatFindings) } -Done {
@@ -133,7 +164,7 @@ function Update-YumSecurityExplanation {
     $ui.Act.Content=[string]$r.ActionText
     $ui.Act.Tag=$State
     # Second button: delete for good (quarantine and ClamAV finds).
-    $second=switch([string]$r.Action){ 'restore'{'Delete for good'}; 'quarantine'{'Show the file'}; 'vpncheck'{'Full leak test in the browser ›'}; default{''} }
+    $second=switch([string]$r.Action){ 'restore'{'Delete for good'}; 'quarantine'{'Show the file'}; 'vpncheck'{'Full leak test in the browser ›'}; 'openloc'{ if($r.Data -and $null -ne $r.Data.PSObject.Properties['Path'] -and [string]$r.Data.Path){'Check on VirusTotal ›'}else{''} }; default{''} }
     $ui.Act2.Visibility=$(if($second){'Visible'}else{'Collapsed'}); $ui.Act2.Content=$second; $ui.Act2.Tag=$State
     $show=($r.Action -eq 'links') -or ($r.Name -in 'Antivirus','VPN') -or ($r.Area -eq 'Threat check')
     $ui.Links.ItemsSource=$(if($show){ @($script:YumSecurityLinks.GetEnumerator() | ForEach-Object { [pscustomobject]@{Name=('Open {0} website ›' -f $_.Key);Url=$_.Value} }) }else{ $null })
@@ -143,7 +174,7 @@ function Invoke-YumSecurityAction {
     param([hashtable]$State,[switch]$Second)
     $ui=$State.Ui; $r=$ui.Items.SelectedItem; if($null -eq $r){return}
     $a=[string]$r.Action
-    if($Second){ $a=switch($a){ 'restore'{'delete'}; 'quarantine'{'openloc'}; 'vpncheck'{'open:'+$script:YumVpnFullTestUrl}; default{''} } }
+    if($Second){ $a=switch($a){ 'restore'{'delete'}; 'quarantine'{'openloc'}; 'vpncheck'{'open:'+$script:YumVpnFullTestUrl}; 'openloc'{'virustotal'}; default{''} } }
     try{
         if($a -like 'open:*'){ Start-Process $a.Substring(5); return }
         switch($a){
@@ -162,6 +193,14 @@ function Invoke-YumSecurityAction {
             'openapp' {
                 $d=$r.Data; $exe=[string]$d.Exe
                 if($exe -and [IO.File]::Exists($exe) -and $exe -match '\.exe$'){ Start-Process -FilePath $exe } elseif([string]$d.Location -and [IO.Directory]::Exists([string]$d.Location)){ Start-Process explorer.exe -ArgumentList ('"{0}"' -f $d.Location) }
+            }
+            'virustotal' {
+                # 5.25.0: only the file's SHA-256 leaves the PC (in the address), and only on this click.
+                $f=[string]$r.Data.Path
+                if(-not $f -or -not [IO.File]::Exists($f)){ $ui.Details.Text=('The file is not there any more: {0}' -f $f); return }
+                $h=(Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+                Start-Process ('https://www.virustotal.com/gui/file/{0}' -f $h)
+                $ui.Details.Text=('Opened VirusTotal for {0} (only its SHA-256 was sent). "Not found" there means nobody has uploaded this exact file yet.' -f [IO.Path]::GetFileName($f))
             }
             'openloc' {
                 $f=[string]$r.Data.Path
@@ -380,9 +419,10 @@ function Show-YumSecurity {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Security.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
+        foreach($n in 'Items','Sections','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
+        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();Privacy=@();Exposure=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
+        $ui.Sections.Tag=$state; $ui.Sections.Add_SelectionChanged({param($s,$e) try{ if($e.OriginalSource -eq $s){ Update-YumSecurityList -State $s.Tag; if($s.Tag.Ui.Items.Items.Count -and $null -eq $s.Tag.Ui.Items.SelectedItem){ $s.Tag.Ui.Items.SelectedIndex=0 } } }catch{} })   # 5.25.0 sections
         foreach($c in 'Items','Reload','Act','Act2','Close','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: a few details are hidden' }
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumSecurityExplanation -State $s.Tag }catch{} })

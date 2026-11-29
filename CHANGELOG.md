@@ -1,5 +1,21 @@
 # Changelog
 
+# YUMRAM 5.25.0 — New home on GitHub, a better Security page
+
+- **Updates keep working after the move** (user: "the repository got moved - users that have the program must not be
+  left behind"): YUMRAM now lives at **github.com/bmjsoftware/YumRam**. The updater asks the new address first and the
+  old one as a fallback (GitHub forwards it), and a saved old address is moved to the new one by itself. Every link in
+  the program (report a problem, project page, community data, the installer's "about" link, the README) points to the
+  new home.
+- **Security page in sections** (user: "better security page", "add more tabs if needed"): All • Protection • Threats &
+  scans • Network • Privacy • Browsers, each showing how many lines need a look.
+- **Privacy**: which apps used your **camera, microphone and location**, and when (newest first), whether one is using
+  it right now, and a warning when the app runs from a temporary or download folder - with a button to Windows'
+  privacy settings to block it.
+- **Network exposure** (TCPView / GlassWire-style): which programs accept connections from other computers, on which
+  ports, besides Windows' own services.
+- **Check on VirusTotal**: suspicious files found by the threat check get a second button that opens VirusTotal for
+  the file - only its SHA-256 leaves the PC, and only when you click.
 # YUMRAM 5.24.0 — Updates that finish for real, forced uninstall, speed & latency test, file types
 
 Your TODO list this round, plus research into Revo Uninstaller, TreeSize, AIDA64's latency test and OCCT.

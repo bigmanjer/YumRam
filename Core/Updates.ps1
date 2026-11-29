@@ -20,13 +20,39 @@ function ConvertTo-YumVersion {
     try{ return [version]$m.Value }catch{ return $null }
 }
 
-function Get-YumUpdateFeedUrl {
+# 5.25.0: the project moved from github.com/bigmanjer/YumRam to github.com/bmjsoftware/YumRam. GitHub redirects the old
+# address, so older copies keep finding updates - but only as long as nobody creates a new "bigmanjer/YumRam". This
+# version asks the new home first and the old one as a fallback, and moves a saved old name to the new one.
+$script:YumHomeRepository='bmjsoftware/YumRam'
+$script:YumFormerRepositories=@('bigmanjer/YumRam')
+
+function Get-YumUpdateRepository {
+    $repo=$script:YumHomeRepository
+    try{ $r=[string]$script:Yum.Config['UpdateRepository']; if($r -and $r -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'){ $repo=$r } }catch{}
+    if(@($script:YumFormerRepositories | Where-Object { $_ -ieq $repo }).Count){ $repo=$script:YumHomeRepository }
+    return $repo
+}
+
+function Update-YumRepositoryMove {
+    # A config that still names the old home is moved to the new one (once, quietly).
+    try{
+        $r=[string]$script:Yum.Config['UpdateRepository']
+        if($r -and @($script:YumFormerRepositories | Where-Object { $_ -ieq $r }).Count){ Update-YumConfigValue -Name UpdateRepository -Value $script:YumHomeRepository; try{ Write-YumLog ('Update source moved: {0} -> {1}.' -f $r,$script:YumHomeRepository) }catch{} }
+        $f=[string]$script:Yum.Config['CommunityFeedUrl']
+        foreach($old in $script:YumFormerRepositories){ if($f -and $f -like ('*github*.com/{0}/*' -f $old)){ Update-YumConfigValue -Name CommunityFeedUrl -Value ($f.Replace($old,$script:YumHomeRepository)) } }
+    }catch{}
+}
+
+function Get-YumUpdateFeedUrls {
+    # Where to ask, in order: an explicit feed (tests / mirrors) only; else the home repository, then former homes.
     $c=$script:Yum.Config
     $override='';try{$override=[string]$c['UpdateFeedUrl']}catch{}
-    if(-not [string]::IsNullOrWhiteSpace($override)){return $override}   # tests / mirrors
-    $repo='bigmanjer/YumRam';try{if($c['UpdateRepository']){$repo=[string]$c['UpdateRepository']}}catch{}
-    return ('https://api.github.com/repos/{0}/releases/latest' -f $repo)
+    if(-not [string]::IsNullOrWhiteSpace($override)){return @($override)}
+    $repos=@(@(Get-YumUpdateRepository)+@($script:YumHomeRepository)+@($script:YumFormerRepositories) | Select-Object -Unique)
+    return @($repos | ForEach-Object { 'https://api.github.com/repos/{0}/releases/latest' -f $_ })
 }
+
+function Get-YumUpdateFeedUrl { return (@(Get-YumUpdateFeedUrls) | Select-Object -First 1) }
 
 function Invoke-YumUpdateRequest {
     param([string]$Url,[string]$OutFile)
@@ -43,7 +69,13 @@ function Get-YumUpdateInfo {
     $current=ConvertTo-YumVersion ([string]$script:Yum.Config.Version)
     $info=[ordered]@{Status='Error';Current=[string]$current;Latest='';Notes='';ZipUrl='';ZipName='';Sha256='';PageUrl='';Message='';CheckedAt=(Get-Date)}
     try{
-        $json=Invoke-YumUpdateRequest -Url (Get-YumUpdateFeedUrl)
+        # 5.25.0: the first address that answers wins; a 404 or network error moves on to the next one.
+        $json=$null; $errs=@(); $all404=$true
+        foreach($u in @(Get-YumUpdateFeedUrls)){
+            try{ $json=Invoke-YumUpdateRequest -Url $u; if($json){ break } }
+            catch{ $m=$_.Exception.Message; $errs+=$m; if($m -notmatch '404'){ $all404=$false } }
+        }
+        if(-not $json){ if($all404){ throw '404 - no release' }; throw ($errs | Select-Object -Last 1) }
         $rel=$json | ConvertFrom-Json
         $latest=ConvertTo-YumVersion ([string]$rel.tag_name)
         if($null -eq $latest){$info.Message=('The latest release tag "{0}" is not a version number.' -f $rel.tag_name);return [pscustomobject]$info}
@@ -172,6 +204,7 @@ function Install-YumUpdate {
 # --- background check (never blocks the window) ---
 function Start-YumUpdateCheck {
     param([switch]$Force)
+    if(-not [bool]$script:Yum['RepoMoveChecked']){ $script:Yum['RepoMoveChecked']=$true; Update-YumRepositoryMove }
     if($null -ne $script:Yum['UpdateCheckPs']){return}
     if(-not $Force -and -not (Test-YumUpdateCheckDue)){return}
     $ps=[powershell]::Create()

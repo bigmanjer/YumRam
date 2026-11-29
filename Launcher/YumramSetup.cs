@@ -93,7 +93,7 @@ static class YumramSetup
                 k.SetValue("InstallLocation", dir);
                 k.SetValue("UninstallString", "\"" + exe + "\" --uninstall");
                 k.SetValue("QuietUninstallString", "\"" + exe + "\" --uninstall /S");
-                k.SetValue("URLInfoAbout", "https://github.com/bigmanjer/YumRam");
+                k.SetValue("URLInfoAbout", "https://github.com/bmjsoftware/YumRam");
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 k.SetValue("EstimatedSize", (int)(DirSize(dir) / 1024), RegistryValueKind.DWord);

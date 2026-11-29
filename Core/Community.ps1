@@ -23,8 +23,8 @@ function Get-YumCommunityConfig {
         Share=[bool](& $get 'CommunityShareEnabled' $false)
         UseShared=[bool](& $get 'CommunityUseShared' $true)
         Endpoint=[string](& $get 'CommunityEndpoint' '')
-        FeedUrl=[string](& $get 'CommunityFeedUrl' 'https://raw.githubusercontent.com/bigmanjer/YumRam/main/Community/cpu-community.json')
-        Repo=[string](& $get 'UpdateRepository' 'bigmanjer/YumRam')
+        FeedUrl=[string](& $get 'CommunityFeedUrl' 'https://raw.githubusercontent.com/bmjsoftware/YumRam/main/Community/cpu-community.json')
+        Repo=[string](& $get 'UpdateRepository' 'bmjsoftware/YumRam')
     }
 }
 

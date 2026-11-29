@@ -391,3 +391,99 @@ function Get-YumOutdatedApps {
         return [pscustomobject]@{Available=$true;Apps=@(ConvertFrom-YumWingetUpgradeTable -Lines $lines);Note=''}
     }catch{ return [pscustomobject]@{Available=$false;Apps=@();Note=$_.Exception.Message} }
 }
+
+# 5.25.0 (user: "better security page"; Windows' privacy dashboard, GlassWire, TCPView): which apps used the camera,
+# microphone and location, and which programs accept connections from the network. Read-only, no administrator.
+function ConvertFrom-YumFileTimeSafe { param($Value) try{ $v=[int64]$Value; if($v -gt 0){ return [datetime]::FromFileTime($v) } }catch{}; return $null }
+function Format-YumAgo {
+    param([datetime]$When)
+    $s=((Get-Date)-$When).TotalSeconds
+    if($s -lt 90){ return 'just now' }; if($s -lt 3600){ return ('{0:N0} minutes ago' -f ($s/60)) }; if($s -lt 172800){ return ('{0:N0} hours ago' -f ($s/3600)) }
+    if($s -lt 5184000){ return ('{0:N0} days ago' -f ($s/86400)) }; return $When.ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture)
+}
+function Get-YumPrivacyAccess {
+    # Windows records when each app last used a sensitive device (Settings > Privacy & security > Camera / Microphone /
+    # Location > "Recent activity"). One entry per app (newest), with whether it is using it right now.
+    param([string]$Capability)
+    $base='HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\'+$Capability
+    $out=@{}
+    $add={ param([string]$App,[string]$Path,$Props)
+        if(-not $Props -or $null -eq $Props.PSObject.Properties['LastUsedTimeStart']){ return }
+        $start=ConvertFrom-YumFileTimeSafe $Props.LastUsedTimeStart; if(-not $start){ return }
+        $stopRaw=0; try{ $stopRaw=[int64]$Props.LastUsedTimeStop }catch{}
+        $now=($stopRaw -eq 0)
+        $key=$App.ToLowerInvariant()
+        if(-not $out.ContainsKey($key) -or $out[$key].Last -lt $start){ $out[$key]=[pscustomobject]@{App=$App;Path=$Path;Last=$start;InUse=$now} }
+    }
+    try{
+        foreach($k in @(Get-ChildItem -LiteralPath $base -ErrorAction Stop)){
+            if($k.PSChildName -eq 'NonPackaged'){
+                foreach($n in @(Get-ChildItem -LiteralPath $k.PSPath -ErrorAction SilentlyContinue)){
+                    $path=$n.PSChildName.Replace('#','\'); $p=$null; try{ $p=Get-ItemProperty -LiteralPath $n.PSPath -ErrorAction Stop }catch{}
+                    $app=[IO.Path]::GetFileNameWithoutExtension($path); try{ $vi=[Diagnostics.FileVersionInfo]::GetVersionInfo($path); if($vi.FileDescription){ $app=([string]$vi.FileDescription).Trim() } }catch{}
+                    & $add $app $path $p
+                }
+            } else {
+                $p=$null; try{ $p=Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop }catch{}
+                $app=($k.PSChildName -replace '_[a-z0-9]{13}$','' -replace '^Microsoft\.','' -replace '^[0-9A-F]+\.','' -replace '([a-z])([A-Z])','$1 $2')
+                & $add $app '' $p
+            }
+        }
+    }catch{}
+    return @($out.Values | Sort-Object Last -Descending)
+}
+function Test-YumOddProgramPlace {
+    # Programs that use a camera or listen on the network from Temp, Downloads or a bare AppData folder are unusual.
+    param([string]$Path)
+    if(-not $Path){ return $false }
+    $p=$Path.ToLowerInvariant()
+    # (PowerShell gives -and and -or the same precedence: group explicitly.)
+    $temp=($p -like '*\appdata\local\temp\*' -or $p -like '*\windows\temp\*' -or $p.StartsWith(([IO.Path]::GetFullPath($env:TEMP)).ToLowerInvariant()+'\'))
+    $roamingRoot=($p -like '*\appdata\roaming\*' -and $p.Split('\').Count -le 6)
+    return ($temp -or ($p -like '*\downloads\*') -or $roamingRoot)
+}
+function Get-YumPrivacyRows {
+    $rows=@()
+    foreach($c in @(@{Cap='webcam';Name='Camera';Url='ms-settings:privacy-webcam'},@{Cap='microphone';Name='Microphone';Url='ms-settings:privacy-microphone'},@{Cap='location';Name='Location';Url='ms-settings:privacy-location'})){
+        $apps=@(Get-YumPrivacyAccess -Capability $c.Cap)
+        $now=@($apps | Where-Object { $_.InUse })
+        $odd=@($apps | Where-Object { Test-YumOddProgramPlace $_.Path })
+        $recent=@($apps | Where-Object { ((Get-Date)-$_.Last).TotalDays -le 30 })
+        $list=(@($apps | Select-Object -First 10 | ForEach-Object { '{0} - {1}{2}' -f $_.App,(Format-YumAgo $_.Last),$(if($_.InUse){' (now)'}else{''}) }) -join "`n")
+        if(-not $apps.Count){ $rows+=New-YumSecurityRow -Area 'Privacy' -Name ('{0}: no app has used it' -f $c.Name) -State 'Good' -Text 'Windows has no record of an app using it.' -Advice 'Nothing to do.' -Action ('open:'+$c.Url) -ActionText ('Open {0} privacy settings ›' -f $c.Name.ToLower()); continue }
+        $state=if($odd.Count){'Warning'}elseif($now.Count){'Info'}else{'Good'}
+        $name=if($now.Count){ '{0} in use now: {1}' -f $c.Name,(($now | ForEach-Object App) -join ', ') }else{ '{0}: {1} app{2} used it, {3} in the last 30 days' -f $c.Name,$apps.Count,$(if($apps.Count -eq 1){''}else{'s'}),$recent.Count }
+        $text=('Last: {0} ({1}).' -f $apps[0].App,(Format-YumAgo $apps[0].Last))
+        $adv=('Apps that used it (newest first):{0}{1}{0}{0}' -f "`n",$list)
+        $adv+=if($odd.Count){ ('Unusual: {0} ran from a temporary or download folder - spyware often does that. If you do not know it, block it in the settings and scan it with ClamAV.' -f (($odd | ForEach-Object App) -join ', ')) }else{ 'If you see an app you do not expect, block it in Windows'' privacy settings (the button) - nothing else changes.' }
+        $rows+=New-YumSecurityRow -Area 'Privacy' -Name $name -State $state -Text $text -Advice $adv -Action ('open:'+$c.Url) -ActionText ('Open {0} privacy settings ›' -f $c.Name.ToLower()) -StateText $(if($state -eq 'Good'){'Checked'}elseif($state -eq 'Info'){'In use'}else{'Worth a look'})
+    }
+    return $rows
+}
+function Get-YumNetworkExposure {
+    # Programs that accept connections from other computers (listening on a network address, not only on this PC).
+    $windows=@('system','svchost','lsass','wininit','services','spoolsv','mdnsresponder','searchindexer')
+    $by=@{}
+    try{
+        foreach($c in @(Get-NetTCPConnection -State Listen -ErrorAction Stop)){
+            if([string]$c.LocalAddress -in '127.0.0.1','::1'){ continue }
+            $p=$null; try{ $p=Get-Process -Id $c.OwningProcess -ErrorAction Stop }catch{}
+            $n=if($p){$p.ProcessName}else{'pid '+$c.OwningProcess}
+            if($windows -contains $n.ToLowerInvariant()){ continue }
+            $path=''; try{ $path=[string]$p.Path }catch{}
+            if(-not $by.ContainsKey($n)){ $by[$n]=[pscustomobject]@{Name=$n;Path=$path;Ports=New-Object System.Collections.Generic.List[int];Company=$(try{[string]$p.Company}catch{''})} }
+            if(-not $by[$n].Ports.Contains([int]$c.LocalPort)){ [void]$by[$n].Ports.Add([int]$c.LocalPort) }
+        }
+    }catch{ return $null }
+    return @($by.Values | Sort-Object Name)
+}
+function Get-YumNetworkExposureRows {
+    $ex=Get-YumNetworkExposure
+    if($null -eq $ex){ return @() }
+    $ex=@($ex)
+    if(-not $ex.Count){ return @(New-YumSecurityRow -Area 'Network' -Name 'No program accepts connections from the network' -State 'Good' -Text 'Only Windows'' own services are listening.' -Advice 'Nothing to do - other computers cannot connect to your programs.') }
+    $odd=@($ex | Where-Object { (Test-YumOddProgramPlace $_.Path) -or -not $_.Path })
+    $list=(@($ex | ForEach-Object { '{0} - port {1}{2}' -f $_.Name,(($_.Ports | Sort-Object) -join ', '),$(if($_.Company){'  ({0})' -f $_.Company}else{''}) }) -join "`n")
+    $state=if($odd.Count){'Warning'}else{'Info'}
+    return @(New-YumSecurityRow -Area 'Network' -Name ('{0} program{1} accept{2} connections from the network' -f $ex.Count,$(if($ex.Count -eq 1){''}else{'s'}),$(if($ex.Count -eq 1){'s'}else{''})) -State $state -Text ((@($ex | Select-Object -First 4 | ForEach-Object Name)) -join ', ') -Advice ('Listening for other computers:{0}{1}{0}{0}Games, Steam, Spotify and sharing apps do this for local features (Steam downloads from your other PCs, casting). Your firewall still decides who may connect. If you do not know a program here, look it up in Intelligence or close it.{2}' -f "`n",$list,$(if($odd.Count){' Unusual: {0} runs from a temporary or download folder.' -f (($odd | ForEach-Object Name) -join ', ')}else{''})) -Action 'open:ms-settings:windowsdefender' -ActionText 'Open Windows Security ›' -StateText $(if($state -eq 'Info'){'Your call'}else{'Worth a look'}))
+}
