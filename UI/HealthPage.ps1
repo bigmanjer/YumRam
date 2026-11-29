@@ -61,7 +61,7 @@ function Start-YumHealthCheck {
         try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Health check failed' -Exception $_.Exception }catch{} }
         try{ $c.Ps.Dispose() }catch{}
         $st.Busy=$false; $st.Progress=$null; $ui.Reload.IsEnabled=$true
-        if($null -ne $res){ $st.Report=$res; try{ Save-YumHealthLast -Report $res }catch{} } else { $ui.Status.Text='NOT CHECKED'; $ui.Detail.Text='The health check stopped - see the log, then try again.' }
+        if($null -ne $res){ $st.Report=$res; try{ Save-YumHealthLast -Report $res }catch{}; $script:Yum['LastHealthLink']=[datetime]::MinValue; try{ Update-YumHealthLink }catch{} } else { $ui.Status.Text='NOT CHECKED'; $ui.Detail.Text='The health check stopped - see the log, then try again.' }
         Update-YumHealthView -State $st
         try{ if($null -ne $res){ Show-YumToast -Text ('Health score {0} - {1}' -f $res.Score,$res.Label) } }catch{}
     })
@@ -98,4 +98,18 @@ function Show-YumHealth {
             [void]$window.ShowDialog()
         }
     } catch { Write-YumLogException -Context 'Health page failed' -Exception $_.Exception; Show-YumMessage -Message ("Health check could not be opened.`n`n{0}" -f $_.Exception.Message) -Title 'YUMRAM - Health check' -Buttons 'OK' -Icon 'Error' }
+}
+
+function Update-YumHealthLink {
+    # 5.21.1: the Overview header shows the last health score ("Health 75 · 1 to fix ›"); older than a week -> a nudge.
+    $b=$script:Yum.Ui['HealthLink']; if($null -eq $b){ return }
+    if(((Get-Date)-[datetime]$script:Yum['LastHealthLink']).TotalSeconds -lt 20){ return }
+    $script:Yum['LastHealthLink']=Get-Date
+    $h=$null; try{ $pg=$script:Yum.Pages['Health']; if($pg -and $pg.Window.Tag -and $pg.Window.Tag['Report']){ $r=$pg.Window.Tag.Report; $h=[pscustomobject]@{Score=$r.Score;Bad=$r.Bad;Warning=$r.Warning;Checked=$r.Checked} } }catch{}
+    if($null -eq $h){ $h=Get-YumHealthLast }
+    if($null -eq $h){ $b.Content='✚ Run a health check ›'; return }
+    $age=999; try{ $age=((Get-Date)-[datetime]$h.Checked).TotalDays }catch{}
+    $what=if([int]$h.Bad){'{0} to fix' -f [int]$h.Bad}elseif([int]$h.Warning){'{0} to look at' -f [int]$h.Warning}else{'all good'}
+    $b.Content=if($age -gt 7){'✚ Health {0} · checked {1:N0} days ago ›' -f [int]$h.Score,$age}else{'✚ Health {0} · {1} ›' -f [int]$h.Score,$what}
+    try{ $b.Foreground=$b.TryFindResource($(if([int]$h.Bad -or $age -gt 7){'Warning'}else{'TextMuted'})) }catch{}
 }

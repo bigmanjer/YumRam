@@ -1,5 +1,6 @@
 {
-  "Version": "5.21.0",
+  "DonateUrl": "",
+  "Version": "5.21.1",
   "TelemetryIntervalSeconds": 0.5,
   "UIRefreshIntervalSeconds": 0.25,
   "GPUIntervalSeconds": 5.0,
@@ -389,7 +390,7 @@
     "GitHub Repository Corroboration",
     "Reddit Community Context"
   ],
-  "ResearchEngineVersion": "5.21.0",
+  "ResearchEngineVersion": "5.21.1",
   "CleanupStepDelayMs": 200,
   "CleanupMaxPassMilliseconds": 750,
   "CleanupMaxTrimMBPerPass": 384,

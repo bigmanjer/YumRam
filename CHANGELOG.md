@@ -1,5 +1,18 @@
 # Changelog
 
+# YUMRAM 5.21.1 — Health score on the Overview, ready for donations
+
+- **Health score on the Overview**: the header shows the last health check ("✚ Health 75 · 1 to fix ›"), orange when
+  something needs fixing or the check is more than a week old; click it to open the Health check. It updates as soon
+  as a check finishes.
+- **Support YUMRAM button** (About): appears once a donation link is set (`DonateUrl` in the settings). Only https links
+  to known donation sites are used - GitHub Sponsors, Ko-fi, Buy Me a Coffee, Liberapay, Open Collective, PayPal.me,
+  Patreon - so a wrong or tampered setting can never send anyone elsewhere. Hidden until then.
+- Double-checked: the 5.21.0 installer installs silently into a test folder with all files, every page's layout opens
+  from the installed copy, and the updater's developer-folder guard stays off for installed copies.
+- Tests: donation link rules (accepted sites; http, look-alike domains and non-donation pages refused); the UI test
+  checks the Overview health link.
+
 # YUMRAM 5.21.0 — One-click health check, duplicate file finder
 
 Compared with CCleaner, Wise Care 365, Glary Utilities, Advanced SystemCare and Microsoft PC Manager, the two things

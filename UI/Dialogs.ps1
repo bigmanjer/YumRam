@@ -809,6 +809,19 @@ function Show-YumSettings {
     }catch{Write-YumLogException -Context 'Settings dialog failed' -Exception $_.Exception;Show-YumMessage -Message $_.Exception.Message -Title 'YUMRAM - Settings Error' -Buttons 'OK' -Icon 'Error'}
 }
 
+function Get-YumDonateUrl {
+    # 5.21.1: the "Support YUMRAM" link (Config DonateUrl). Only https links to known donation sites are used, so a
+    # wrong or tampered setting can never send people somewhere else. '' = no button.
+    $u=([string]$script:Yum.Config['DonateUrl']).Trim()
+    if(-not $u){ return '' }
+    try{ $uri=[uri]$u }catch{ return '' }
+    if($uri.Scheme -ne 'https'){ return '' }
+    $ok='^(www\.)?(github\.com|ko-fi\.com|buymeacoffee\.com|liberapay\.com|opencollective\.com|paypal\.me|patreon\.com)$'
+    if($uri.Host -notmatch $ok){ return '' }
+    if($uri.Host -match 'github\.com$' -and $uri.AbsolutePath -notmatch '^/sponsors/'){ return '' }
+    return $uri.AbsoluteUri
+}
+
 function Show-YumAbout {
     # 5.5: own window (feature tiles + quick links) instead of a plain text list.
     try{
@@ -827,6 +840,8 @@ function Show-YumAbout {
         $window.FindName('OpenLog').Add_Click({try{$log=[string](Get-YumLogPath);if(Test-Path -LiteralPath $log){Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $log)}else{Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f [string]$script:Yum.ConfigDirectory)}}catch{Write-YumLogException -Context 'Open log failed' -Exception $_.Exception}})
         $window.FindName('OpenProject').Add_Click({try{Start-Process 'https://github.com/bigmanjer/YumRam'}catch{}})
         $rp=$window.FindName('ReportProblem');if($null -ne $rp){$rp.Add_Click({[void](Open-YumReportProblem)})}
+        # 5.21.1: donation button - only shown when a donation link is set (Config DonateUrl), only known donation sites.
+        try{ $dn=$window.FindName('Donate'); $du=Get-YumDonateUrl; if($null -ne $dn -and $du){ $dn.Visibility='Visible'; $dn.Tag=$du; $dn.ToolTip=('YUMRAM is free. If it helps you, you can support it: {0}' -f $du); $dn.Add_Click({param($s,$e) try{ Start-Process ([string]$s.Tag) }catch{} }) } }catch{}
         try{
             $us=$window.FindName('UpdateStatus');$cu=$window.FindName('CheckUpdates')
             $known=$script:Yum['UpdateInfo']

@@ -169,6 +169,8 @@
             <TextBlock Text="Overview" Style="{StaticResource AppTitle}"/>
             <TextBlock Text="What your PC is doing right now (top), what happened (left) and what you can do (right)." Style="{StaticResource Caption}"/>
           </StackPanel>
+          <!-- 5.21.1: last health check score; click opens the Health check page -->
+          <Button x:Name="HealthLink" DockPanel.Dock="Right" Content="✚ Run a health check ›" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom" ToolTip="Open the Health check: one score from every check YUMRAM has."/>
           <Button x:Name="MiniBarButton" DockPanel.Dock="Right" Content="▭ Mini bar" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom"
                   ToolTip="Shrink YUMRAM to a small floating bar (RAM, CPU, GPU, disk) you can drag anywhere. Double-click it or press Open to come back."/>
           <TextBlock x:Name="HotkeyHint" DockPanel.Dock="Right" Text="" Style="{StaticResource Caption}" VerticalAlignment="Bottom"

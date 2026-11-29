@@ -78,6 +78,7 @@
         <Button x:Name="OpenLog" Content="📄  Log" Style="{StaticResource GhostButton}" ToolTip="Open YUMRAM.log."/>
         <Button x:Name="OpenProject" Content="🌐  Project page" Style="{StaticResource GhostButton}" ToolTip="github.com/bigmanjer/YumRam"/>
         <Button x:Name="ReportProblem" Content="🐞  Report a problem" Style="{StaticResource GhostButton}" ToolTip="Opens GitHub's bug-report form in your browser, filled in with YUMRAM's version, your Windows version, CPU, RAM and the last lines of the log (your user name, PC name and user folder are removed). You can read and edit everything there; nothing is posted until you press Create."/>
+        <Button x:Name="Donate" Content="♥  Support YUMRAM" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" Visibility="Collapsed" ToolTip="YUMRAM is free. If it helps you, you can support its development."/>
       </StackPanel>
     </DockPanel>
   </Grid>
