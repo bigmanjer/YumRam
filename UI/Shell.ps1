@@ -66,11 +66,11 @@ function Get-YumPageBusyInfo {
     if($null -eq $p -or $null -eq $p.Window){ return $null }
     $st=$p.Window.Tag; if($null -eq $st){ return $null }
     $v=@{}
-    foreach($n in 'Busy','ResearchBusy','Jobs','StoreLoading','ExtrasPs','DupPs','Usage','UpdateProc','Progress','Ui','ActivityStatus','ActivityDetail'){
+    foreach($n in 'Busy','ResearchBusy','Jobs','StoreLoading','ExtrasPs','DupPs','TidyPs','Usage','UpdateProc','Progress','Ui','ActivityStatus','ActivityDetail'){
         try{ $v[$n]=if($st -is [System.Collections.IDictionary]){ $st[$n] }else{ $st.$n } }catch{ $v[$n]=$null }
     }
     $proc=$false; try{ $proc=($null -ne $v.UpdateProc -and -not $v.UpdateProc.Proc.HasExited) }catch{}
-    $busy=[bool]$v.Busy -or [bool]$v.ResearchBusy -or ([int]$v.Jobs -gt 0) -or [bool]$v.StoreLoading -or ($null -ne $v.ExtrasPs) -or ($null -ne $v.DupPs) -or ($null -ne $v.Usage) -or $proc
+    $busy=[bool]$v.Busy -or [bool]$v.ResearchBusy -or ([int]$v.Jobs -gt 0) -or [bool]$v.StoreLoading -or ($null -ne $v.ExtrasPs) -or ($null -ne $v.DupPs) -or ($null -ne $v.TidyPs) -or ($null -ne $v.Usage) -or $proc
     if(-not $busy){ return $null }
     $text=''
     try{ if($null -ne $v.ActivityDetail){ $text=([string]$v.ActivityStatus.Text+' - '+[string]$v.ActivityDetail.Text) } }catch{}
@@ -422,6 +422,18 @@ function Register-YumGlobalHotkey {
         if($null -eq $spec){ $script:Yum.HotkeyStatus='Invalid shortcut'; Write-YumLog ('Global hotkey "{0}" is not valid; use e.g. Ctrl+Alt+R.' -f [string]$script:Yum.Config['GlobalHotkey']); return }
         $hwnd=(New-Object System.Windows.Interop.WindowInteropHelper($script:Yum.Window)).EnsureHandle()
         $hk=New-Object YumRamHotkey($hwnd,0x5952,$spec.Modifiers,$spec.Key)
+        # 5.23.0 (user: "don't work around problems, solve them"): when the chosen shortcut is taken by another program,
+        # use the first free alternative instead of leaving Free RAM without a shortcut - and say which one.
+        $wanted=$spec.Text
+        if(-not $hk.Registered){
+            foreach($alt in 'Ctrl+Alt+Shift+R','Ctrl+Alt+F10','Ctrl+Shift+F10'){
+                if($alt -eq $wanted){ continue }
+                $s2=ConvertFrom-YumHotkeyText -Text $alt; if($null -eq $s2){ continue }
+                $h2=New-Object YumRamHotkey($hwnd,0x5952,$s2.Modifiers,$s2.Key)
+                if($h2.Registered){ $hk.Dispose(); $hk=$h2; $spec=$s2; Write-YumLog ('Global hotkey {0} is taken by another program; using {1} instead.' -f $wanted,$alt); break }
+                $h2.Dispose()
+            }
+        }
         if(-not $hk.Registered){ $hk.Dispose(); $script:Yum.HotkeyStatus=('{0} is used by another program' -f $spec.Text); Write-YumLog ('Global hotkey {0} could not be registered (Win32 error {1}); another program probably owns it.' -f $spec.Text,$hk.LastError); return }
         $hk.Add_Pressed({
             try{
@@ -435,7 +447,7 @@ function Register-YumGlobalHotkey {
         })
         $script:Yum.Hotkey=$hk
         $script:Yum.HotkeyText=$spec.Text
-        $script:Yum.HotkeyStatus=('{0} frees RAM from anywhere' -f $spec.Text)
+        $script:Yum.HotkeyStatus=if($spec.Text -ne $wanted){'{0} frees RAM from anywhere ({1} is taken by another program)' -f $spec.Text,$wanted}else{'{0} frees RAM from anywhere' -f $spec.Text}
         Write-YumLog ('Global hotkey registered: {0} = Free RAM now.' -f $spec.Text)
     }catch{ $script:Yum.HotkeyStatus='Unavailable'; Write-YumLogException -Context 'Global hotkey registration failed' -Exception $_.Exception }
     finally{ try{ if($null -ne $script:Yum.Ui -and $null -ne $script:Yum.Ui['HotkeyHint']){ $script:Yum.Ui.HotkeyHint.Text=if($null -ne $script:Yum.Hotkey -and [bool]$script:Yum.Hotkey.Registered){'⌨ '+[string]$script:Yum.HotkeyStatus}else{''} } }catch{} }

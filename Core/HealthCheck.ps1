@@ -21,6 +21,46 @@ function Get-YumHealthScore {
     return [pscustomobject]@{Score=[int][math]::Max(0,$s);Label=$label;Bad=$bad;Warning=$warn}
 }
 
+function Get-YumBatteryHealth {
+    # 5.22.1: how much charge the battery still holds compared with new (Windows' battery report; no admin needed).
+    # $null on desktops / when Windows has no battery data.
+    $x=Join-Path $env:TEMP ('yum-battery-'+[guid]::NewGuid().ToString('N')+'.xml')
+    try{
+        $null=& powercfg.exe /batteryreport /xml /output $x 2>&1
+        if(-not [IO.File]::Exists($x)){ return $null }
+        [xml]$b=[IO.File]::ReadAllText($x)
+        $bat=@($b.BatteryReport.Batteries.Battery) | Select-Object -First 1
+        if($null -eq $bat -or -not [double]$bat.DesignCapacity){ return $null }
+        $design=[double]$bat.DesignCapacity
+        # 5.23.0 (found on a real laptop): one reading can be far off - the battery's charge gauge drifts (10% one week,
+        # 60% the next). Use the median of the last 90 days of Windows' capacity history, and say when the gauge is
+        # unstable (it needs a calibration: charge to 100%, run down to ~5%, charge to 100% again).
+        # One value per week (Windows logs daily some weeks and weekly others - a run of daily readings must not outweigh
+        # months of weekly ones): the week's highest reading, since a gauge that has not seen a full charge reads low.
+        $since=(Get-Date).AddDays(-182); $weeks=@{}
+        foreach($h in @($b.BatteryReport.History.HistoryEntry)){ try{ $d=[datetime]$h.StartDate; $v=[double]$h.FullChargeCapacity; if($d -ge $since -and $v -gt 0){ $k=[int][math]::Floor(($d-[datetime]'2000-01-03').TotalDays/7); if(-not $weeks.ContainsKey($k) -or $v -gt $weeks[$k]){ $weeks[$k]=$v } } }catch{} }
+        $vals=@($weeks.Values)
+        $now=[double]$bat.FullChargeCapacity
+        $full=$now; $minP=$null; $maxP=$null; $unstable=$false
+        if($vals.Count -ge 4){
+            $s=@($vals | Sort-Object); $full=$s[[int][math]::Floor($s.Count/2)]
+            $minP=[math]::Round(100*$s[0]/$design); $maxP=[math]::Round(100*$s[-1]/$design)
+            $unstable=(($maxP-$minP) -ge 30)
+        }
+        $pct=[math]::Round(100.0*$full/$design)
+        return [pscustomobject]@{Percent=[int][math]::Min(100,$pct);NowPercent=[int][math]::Min(100,[math]::Round(100*$now/$design));MinPercent=$minP;MaxPercent=$maxP;Unstable=$unstable;Samples=$vals.Count;DesignWh=[math]::Round($design/1000,1);FullWh=[math]::Round($full/1000,1);Cycles=[int]$bat.CycleCount;Name=([string]$bat.Id).Trim()}
+    }catch{ return $null }
+    finally{ try{ if([IO.File]::Exists($x)){ [IO.File]::Delete($x) } }catch{} }
+}
+
+function Get-YumDriveHealth {
+    # Windows' own health status per drive; wear and temperature too when YUMRAM runs as administrator.
+    @(Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel=$null; try{ $rel=$_ | Get-StorageReliabilityCounter -ErrorAction Stop }catch{}
+        [pscustomobject]@{Name=[string]$_.FriendlyName;Media=[string]$_.MediaType;Health=[string]$_.HealthStatus;Status=[string]$_.OperationalStatus;SizeGB=[int]($_.Size/1GB);Wear=$(if($rel -and $null -ne $rel.Wear){[int]$rel.Wear}else{$null});TempC=$(if($rel -and $rel.Temperature){[int]$rel.Temperature}else{$null})}
+    })
+}
+
 function Test-YumRestartPending {
     foreach($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'){ if(Test-Path -LiteralPath $k){ return $true } }
     return $false
@@ -72,6 +112,26 @@ function Get-YumHealthReport {
         $up=$null; try{ $up=(Get-Date)-(Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime }catch{}
         if(Test-YumRestartPending){ New-YumHealthItem 'Windows' 'A restart is waiting to finish updates' 'Warning' 'Windows installed updates that only take effect after a restart.' 'Restart when it suits you - until then some fixes are not active.' '' }
         elseif($up -and $up.TotalDays -gt 7){ New-YumHealthItem 'Windows' ('On for {0:N0} days without a restart' -f $up.TotalDays) 'Info' 'Fast Startup keeps Windows running through shut-downs; only Restart starts fresh.' 'A restart now and then clears leaks and finishes updates.' '' 'Tip' }
+    }
+    & $add 'Drives' {
+        foreach($d in @(Get-YumDriveHealth)){
+            $extra=@(); if($null -ne $d.Wear){ $extra+=('{0}% worn' -f $d.Wear) }; if($d.TempC){ $extra+=('{0} °C' -f $d.TempC) }
+            $txt=('{0} ({1}, {2} GB){3}' -f $d.Name,$d.Media,$d.SizeGB,$(if($extra.Count){'  •  '+($extra -join ', ')}else{''}))
+            if($d.Health -eq 'Unhealthy'){ New-YumHealthItem 'Hardware' ('Drive failing: {0}' -f $d.Name) 'Bad' $txt 'Windows reports this drive as failing. Back up your files now and plan to replace it.' '' }
+            elseif($d.Health -eq 'Warning' -or ($null -ne $d.Wear -and $d.Wear -ge 80)){ New-YumHealthItem 'Hardware' ('Drive wearing out: {0}' -f $d.Name) 'Warning' $txt 'Keep a backup of your files; consider replacing the drive in the next months.' '' }
+            else{ New-YumHealthItem 'Hardware' ('Drive healthy: {0}' -f $d.Name) 'Good' $txt '' '' }
+        }
+    }
+    & $add 'Battery' {
+        $b=Get-YumBatteryHealth
+        if($null -ne $b){
+            $txt=('Holds about {0}% of its charge when new ({1} of {2} Wh, typical of the last 6 months){3}{4}' -f $b.Percent,$b.FullWh,$b.DesignWh,$(if($b.Unstable){'  •  readings jump between {0}% and {1}% (today {2}%)' -f $b.MinPercent,$b.MaxPercent,$b.NowPercent}else{''}),$(if($b.Cycles){'  •  {0} charge cycles' -f $b.Cycles}else{''}))
+            $cal=' Its charge gauge is unreliable (readings jump week to week): calibrate it - charge to 100% (turn off any battery-care limit such as MyASUS "Balanced/Maximum lifespan" for this), use it on battery down to about 5%, then charge to 100% in one go. The reading is right again after that.'
+            if($b.Percent -lt 50){ New-YumHealthItem 'Hardware' 'Battery is badly worn' 'Bad' $txt ('It holds about half or less of what it did when new, so it runs out much sooner. A replacement battery brings the full time back; until then keep the charger nearby.'+$(if($b.Unstable){$cal}else{''})) '' }
+            elseif($b.Percent -lt 80){ New-YumHealthItem 'Hardware' 'Battery is wearing' 'Warning' $txt ('Normal ageing. Avoid keeping it at 100% all the time - a battery-care charge limit (MyASUS, Lenovo Vantage, Dell Power Manager) slows the wear.'+$(if($b.Unstable){$cal}else{''})) '' }
+            elseif($b.Unstable){ New-YumHealthItem 'Hardware' 'Battery gauge needs calibrating' 'Warning' $txt $cal.Trim() '' }
+            else{ New-YumHealthItem 'Hardware' 'Battery is in good shape' 'Good' $txt '' '' }
+        }
     }
     & $add 'Junk files' {
         $j=@(Measure-YumDiskJunk | Where-Object { $_.Advice -eq 'Clean' -and -not $_.Locked })

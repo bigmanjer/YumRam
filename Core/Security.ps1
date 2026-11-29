@@ -281,6 +281,79 @@ function Get-YumThreatFindings {
     return @($out.ToArray() | Sort-Object @{Expression={ switch($_.Severity){'High'{0};'Medium'{1};default{2}} }})
 }
 
+# ------------------------------------------------------------------ 5.22.1: browser extension audit
+# Every extension in Chrome, Edge, Brave, Vivaldi, Opera and Firefox, and whether it came from the official store.
+# Sideloaded extensions (not from a store) are a common way adware and data-stealers get into browsers.
+$script:YumStoreUpdateRx='(?i)^https://(clients2\.google\.com/service/update2/crx|edge\.microsoft\.com/extensionwebstorebase|extension-updates\.opera\.com)'
+
+function Get-YumJsonProp {
+    # Strict-mode safe: a missing property is '' instead of an error (manifests differ a lot).
+    param($Obj,[string]$Name)
+    if($null -eq $Obj){ return '' }; $p=$Obj.PSObject.Properties[$Name]; if($null -eq $p){ return '' }; return $p.Value
+}
+
+function Get-YumExtensionName {
+    param([string]$Dir,$Manifest)
+    $n=[string](Get-YumJsonProp $Manifest 'name')
+    if($n -match '^__MSG_(.+)__$'){
+        $key=$Matches[1]
+        foreach($loc in @('en','en_US','en_GB',[string](Get-YumJsonProp $Manifest 'default_locale')) | Where-Object { $_ } | Select-Object -Unique){
+            $f=Join-Path $Dir ('_locales\{0}\messages.json' -f $loc)
+            try{ if([IO.File]::Exists($f)){ $m=Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json; foreach($pp in $m.PSObject.Properties){ if($pp.Name -ieq $key){ return [string](Get-YumJsonProp $pp.Value 'message') } } } }catch{}
+        }
+    }
+    return $n
+}
+
+function Get-YumBrowserExtensions {
+    param([hashtable]$Roots)   # tests pass their own; default = this PC's browsers
+    $la=$env:LOCALAPPDATA; $ra=$env:APPDATA
+    if(-not $Roots){ $Roots=[ordered]@{Chrome=(Join-Path $la 'Google\Chrome\User Data');Edge=(Join-Path $la 'Microsoft\Edge\User Data');Brave=(Join-Path $la 'BraveSoftware\Brave-Browser\User Data');Vivaldi=(Join-Path $la 'Vivaldi\User Data');Opera=(Join-Path $ra 'Opera Software\Opera Stable')} }
+    $out=New-Object System.Collections.Generic.List[object]
+    foreach($b in $Roots.Keys){
+        $root=[string]$Roots[$b]; if(-not [IO.Directory]::Exists($root)){ continue }
+        $profiles=@(); if([IO.Directory]::Exists((Join-Path $root 'Extensions'))){ $profiles+=$root }
+        $profiles+=@([IO.Directory]::GetDirectories($root) | Where-Object { (Split-Path $_ -Leaf) -match '^(Default|Profile \d+)$' })
+        foreach($pr in $profiles){
+            $ext=Join-Path $pr 'Extensions'; if(-not [IO.Directory]::Exists($ext)){ continue }
+            foreach($idDir in [IO.Directory]::GetDirectories($ext)){
+                $id=Split-Path $idDir -Leaf; if($id -eq 'Temp'){ continue }
+                $ver=[IO.Directory]::GetDirectories($idDir) | Sort-Object -Descending | Select-Object -First 1; if(-not $ver){ continue }
+                $m=$null; try{ $m=Get-Content -LiteralPath (Join-Path $ver 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json }catch{ continue }
+                $name=Get-YumExtensionName -Dir $ver -Manifest $m
+                $store=([string](Get-YumJsonProp $m 'update_url') -match $script:YumStoreUpdateRx)
+                $out.Add([pscustomobject]@{Browser=$b;Profile=(Split-Path $pr -Leaf);Id=$id;Name=$name;Version=[string](Get-YumJsonProp $m 'version');FromStore=$store;Path=$ver})
+            }
+        }
+    }
+    # Firefox: extensions.json lists add-ons with Mozilla's signature state (2+ = signed).
+    $ff=Join-Path $ra 'Mozilla\Firefox\Profiles'
+    if([IO.Directory]::Exists($ff)){
+        foreach($pr in [IO.Directory]::GetDirectories($ff)){
+            $j=Join-Path $pr 'extensions.json'; if(-not [IO.File]::Exists($j)){ continue }
+            try{ $d=Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json }catch{ continue }
+            foreach($a in @((Get-YumJsonProp $d 'addons') | Where-Object { $null -ne $_ -and (Get-YumJsonProp $_ 'type') -eq 'extension' -and (Get-YumJsonProp $_ 'location') -eq 'app-profile' })){
+                $out.Add([pscustomobject]@{Browser='Firefox';Profile=(Split-Path $pr -Leaf);Id=[string]$a.id;Name=[string](Get-YumJsonProp (Get-YumJsonProp $a 'defaultLocale') 'name');Version=[string](Get-YumJsonProp $a 'version');FromStore=([int](Get-YumJsonProp $a 'signedState') -ge 2);Path=[string](Get-YumJsonProp $a 'path')})
+            }
+        }
+    }
+    return $out.ToArray()
+}
+
+function ConvertTo-YumExtensionRows {
+    param([object[]]$Extensions)
+    $rows=@()
+    foreach($g in @($Extensions | Group-Object Browser)){
+        $all=@($g.Group); $side=@($all | Where-Object { -not $_.FromStore })
+        $names=(($all | Select-Object -First 8 | ForEach-Object Name) -join ', ')+$(if($all.Count -gt 8){', …'}else{''})
+        $rows+=New-YumSecurityRow 'Browser' ('{0} extensions' -f $g.Name) $(if($side.Count){'Warning'}else{'Good'}) ('{0} installed: {1}' -f $all.Count,$names) $(if($side.Count){'Most extensions come from the browser''s own store. The ones listed separately did not - check them.'}else{'All come from the official store. Remove any you no longer use - every extension can read the pages you visit.'})
+        foreach($x in $side){
+            $rows+=New-YumSecurityRow 'Browser' ('{0}: {1}' -f $g.Name,$x.Name) 'Warning' ('Not from the official store  •  version {0}  •  profile {1}' -f $x.Version,$x.Profile) ('Sideloaded extensions are a common way adware and data-stealers get in. If you did not add it yourself (for example as a developer), remove it in the browser''s extensions page, then run a ClamAV scan.') 'openloc' 'Show its folder' ([pscustomobject]@{Path=(Join-Path $x.Path 'manifest.json')}) 'Not from store'
+        }
+    }
+    return $rows
+}
+
 # ClamAV lives in Core\ClamAv.ps1 (5.19.0).
 
 # ------------------------------------------------------------------ software updates (winget)

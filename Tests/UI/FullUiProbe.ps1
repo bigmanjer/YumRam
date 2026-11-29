@@ -28,7 +28,7 @@ function Shot([string]$Name){ try{ $Win=$script:Yum.Window;$Win.UpdateLayout();$
 function ErrCount(){ @(Get-Content $script:Yum.Config.LogFileName -ErrorAction SilentlyContinue | Select-String 'Exception|failed|ERROR' | ? { $_.Line -notmatch 'Settings apply failed|could not be registered' }).Count }
 
 $script:Steps=@(
- { $u=$script:Yum.Ui; Check ($u.Status.Text -match 'Paused') "Overview: paused status ($($u.Status.Text))"; Check ($u.SideRamText.Text -notmatch '--') "Sidebar RAM live while paused ($($u.SideRamText.Text))"; Check ([string]$script:Yum.HotkeyStatus -match 'Ctrl\+Alt\+R') "Hotkey registered ($($script:Yum.HotkeyStatus))" },
+ { $u=$script:Yum.Ui; Check ($u.Status.Text -match 'Paused') "Overview: paused status ($($u.Status.Text))"; Check ($u.SideRamText.Text -notmatch '--') "Sidebar RAM live while paused ($($u.SideRamText.Text))"; Check ($null -ne $script:Yum.Hotkey -and [bool]$script:Yum.Hotkey.Registered -and [string]$script:Yum.HotkeyStatus -match 'frees RAM') "Hotkey registered - a free shortcut is used if Ctrl+Alt+R is taken ($($script:Yum.HotkeyStatus))" },
  { }, { },
  # 5.15.2: CPU %, speed, GPU busy and VRAM are live while monitoring is off (user report: "-- GHz", frozen GPU).
  { if((($script:Yum.Ui.GpuVram.Text -notmatch 'VRAM') -or ($script:Yum.Ui.DiskBusy.Text -notmatch '^\d+%$')) -and $script:WaitG++ -lt 12){ $script:I--; return } },   # 5.16.1: readings come from the background; a busy PC needs a few seconds
@@ -154,6 +154,11 @@ $script:Steps=@(
  { $st=(PW 'DiskCleanup').Tag; $st.Ui.UsagePath.Text=$script:DupDir; $tab=$st.Ui.DupList; while($tab -and -not ($tab -is [System.Windows.Controls.TabItem])){ $tab=[System.Windows.Media.VisualTreeHelper]::GetParent($tab) }; if(-not $tab){ $tab=$st.Window.FindName('UsageTabs').Items[2] }; $tab.IsSelected=$true; Start-YumDuplicateScan -State $st },
  { $st=(PW 'DiskCleanup').Tag; if($null -ne $st['DupPs'] -and $script:WaitL++ -lt 60){ $script:I-- } },
  { $st=(PW 'DiskCleanup').Tag; $rows=@($st.DupRows); Check ($rows.Count -eq 2 -and -not $rows[0].Selected -and $rows[1].Selected -and $st.Ui.DupRemove.IsEnabled -and [string]$st.Ui.DupRemove.Content -match 'Move 1 copy') ("Duplicates: {0} rows, button '{1}'" -f $rows.Count,$st.Ui.DupRemove.Content); Shot 'p-dups' },
+ # 5.22.1 Tidy up (Czkawka-style): broken shortcuts ticked, empty folders not ticked. Find only - nothing removed here.
+ { $st=(PW 'DiskCleanup').Tag; New-Item -ItemType Directory "$script:DupDir\empty\inner" -Force | Out-Null; $tab=$st.Window.FindName('UsageTabs').Items | Where-Object { [string]$_.Header -eq 'Tidy up' } | Select-Object -First 1; if($tab){ $tab.IsSelected=$true }; Start-YumTidyScan -State $st },
+ { $st=(PW 'DiskCleanup').Tag; if($null -ne $st['TidyPs'] -and $script:WaitL++ -lt 120){ $script:I-- } },
+ { $st=(PW 'DiskCleanup').Tag; $rows=@($st.TidyRows); $ef=@($rows | Where-Object { $_.Kind -eq 'Empty folder' }); $bs=@($rows | Where-Object { $_.Kind -eq 'Broken shortcut' })
+   Check ($ef.Count -ge 1 -and @($ef | Where-Object { [bool]$_.Selected }).Count -eq 0 -and @($bs | Where-Object { -not [bool]$_.Selected }).Count -eq 0) ("Tidy up: {0} broken shortcuts (ticked), {1} empty folders (not ticked)" -f $bs.Count,$ef.Count); Shot 'p-tidy' },
  { Go 'Intelligence' },
  { }, { },
  { $st=$script:Yum.IntelligenceWindow.Tag; foreach($card in 'ALL ITEMS','PROTECTED','RESOLVED','REVIEW','UNKNOWN','CACHED','ERRORS','RESEARCHING'){ try{ Set-YumIntelligenceFilter -State $st -Name $card; Note ("card {0,-12} -> filter '{1}' | {2}" -f $card,[string]$st.Filter.SelectedItem.Content,$st.ResultCount.Text) }catch{ Check $false "card $card : $($_.Exception.Message)" } }; Check $true 'Intelligence: all cards switch the view' },

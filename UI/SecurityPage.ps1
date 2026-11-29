@@ -36,7 +36,7 @@ function ConvertTo-YumQuarantineRows {
 function Update-YumSecurityList {
     param([hashtable]$State)
     $ui=$State.Ui
-    $rows=@(@($State.Checks)+@($State.Net)+@($State.Threats)+@($State.ClamFound)+@($State.Quarantine) | Where-Object { $null -ne $_ })
+    $rows=@(@($State.Checks)+@($State.Net)+@($State.Threats)+@($State.Ext)+@($State.ClamFound)+@($State.Quarantine) | Where-Object { $null -ne $_ })
     # Problems first, then the rest in their order.
     $rank=@{Bad=0;Warning=1;Info=2;Good=3}
     $rows=@($rows | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf($rows,$_) }})
@@ -45,7 +45,7 @@ function Update-YumSecurityList {
     if($null -ne $sel){ foreach($r in $rows){ if([string]$r.Name -eq [string]$sel.Name -and [string]$r.Area -eq [string]$sel.Area){ $ui.Items.SelectedItem=$r; break } } }
     $bad=@($State.Checks | Where-Object { $_.State -eq 'Bad' }).Count; $warn=@($State.Checks | Where-Object { $_.State -eq 'Warning' }).Count
     $ui.SumState.Text=if(-not @($State.Checks).Count){'checking…'}elseif($bad){'Not protected'}elseif($warn){'Mostly'}else{'Protected'}
-    $ui.SumFix.Text=('{0}' -f ($bad+$warn+@($State.Threats | Where-Object { $_.State -in 'Bad','Warning' }).Count+@($State.ClamFound).Count))
+    $ui.SumFix.Text=('{0}' -f ($bad+$warn+@($State.Threats | Where-Object { $_.State -in 'Bad','Warning' }).Count+@($State.ClamFound).Count+@($State.Ext | Where-Object { $_.StateText -eq 'Not from store' }).Count))
     $found=@($State.Threats | Where-Object { $_.State -ne 'Good' }).Count
     $ui.SumThreat.Text=if($null -eq $State['ThreatDone']){'checking…'}elseif($found){('{0} found' -f $found)}else{'Nothing found'}
     if(-not [bool]$State['Busy'] -and -not [string]$State['Message']){
@@ -103,6 +103,8 @@ function Start-YumSecurityLoad {
     Start-YumSecurityJob -State $State -Argument $State['Conn'] -Work { param($c) $pl=Get-YumNetworkPlace; $tun=@(Get-YumVpnTunnels); $hs=@((Get-YumVpnState).HomeOrgs); @(New-YumVpnRows -Place $pl -Tunnels $tun -Conn $c -HomeOrgs $hs) } -Done {
         param($st,$res) $st.Net=@($res | Where-Object { $null -ne $_ }); Update-YumSecurityList -State $st
     }
+    # 5.22.1: browser extensions - which ones did not come from the official store.
+    Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumBrowserExtensions) } -Done { param($st,$res) $st.Ext=@(ConvertTo-YumExtensionRows -Extensions @($res | Where-Object { $null -ne $_ })); Update-YumSecurityList -State $st }
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumThreatFindings) } -Done {
         param($st,$res)
         $st.Threats=@($res | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumThreatRow $_ })
@@ -377,7 +379,7 @@ function Show-YumSecurity {
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
         foreach($n in 'Items','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
+        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
         foreach($c in 'Items','Reload','Act','Act2','Close','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: a few details are hidden' }

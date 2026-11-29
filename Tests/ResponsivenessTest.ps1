@@ -117,7 +117,9 @@ $cb=Get-YumCpuBalanceSettings
 Assert-That ((Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='MSIAfterburner';Id=99999;SessionId=1;Priority='Normal';Path=''}) -ForegroundPid 0 -ForegroundName '' -GamePid 0 -Settings $cb) -eq 'hardware tuning tool') 'CPU care never holds back a tuning tool.'
 Assert-That ((Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='somehog';Id=99998;SessionId=1;Priority='Normal';Path=''}) -ForegroundPid 0 -ForegroundName '' -GamePid 0 -Settings $cb) -eq '') 'CPU care still handles ordinary hogs.'
 $allCode=(Get-ChildItem (Join-Path $root 'Core'),(Join-Path $root 'UI') -Filter *.ps1 | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
-Assert-That ($allCode -notmatch '(?i)powercfg|PowerSetActiveScheme|PowerWrite(AC|DC)Value') 'YUMRAM never changes power plans (clocks and voltages stay yours).'
+# 5.22.1: the only powercfg use allowed is the read-only battery report (Health check); anything else fails.
+$planCode=$allCode -replace '(?i)powercfg\.exe /batteryreport /xml /output',''
+Assert-That ($planCode -notmatch '(?i)powercfg|PowerSetActiveScheme|PowerWrite(AC|DC)Value') 'YUMRAM never changes power plans (clocks and voltages stay yours).'
 
 # 9. 5.16.1: name lists in config.json keep their shape (a list once saved as {} showed up in Settings as
 #    "system.collections.specialized.ordereddictionary" and was saved back as a "never hold back" entry).

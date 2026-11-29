@@ -140,3 +140,24 @@ function Update-YumNavBadges {
         $b.ToolTip=switch($k){ 'Health'{'{0} thing{1} to fix in the last health check' -f $n,$(if($n -eq 1){''}else{'s'})}; 'Security'{'{0} thing{1} to fix or look at' -f $n,$(if($n -eq 1){''}else{'s'})}; default{'{0} update{1} waiting' -f $n,$(if($n -eq 1){''}else{'s'})} }
     }
 }
+
+function Invoke-YumHealthReminder {
+    # 5.22.1: a gentle weekly nudge from the tray when the last health check is more than 7 days old (or never ran) -
+    # not in the first 10 minutes after YUMRAM starts, at most every 3 days, never during a game. Off: HealthReminder=false.
+    try{
+        if($script:Yum.Config['HealthReminder'] -eq $false){ return }
+        if(((Get-Date)-[datetime]$script:Yum['LastHealthReminderTick']).TotalMinutes -lt 10){ return }
+        $script:Yum['LastHealthReminderTick']=Get-Date
+        if($null -eq $script:Yum['StartedAt']){ $script:Yum['StartedAt']=Get-Date; return }
+        if(((Get-Date)-[datetime]$script:Yum['StartedAt']).TotalMinutes -lt 10){ return }
+        try{ if($script:Yum.Snapshot -and $script:Yum.Snapshot.Game -and [bool]$script:Yum.Snapshot.Game.Detected){ return } }catch{}
+        $last=Get-YumHealthLast; $age=999; try{ if($last){ $age=((Get-Date)-[datetime]$last.Checked).TotalDays } }catch{}
+        if($age -lt 7){ return }
+        $nudged=[datetime]::MinValue; try{ if($script:Yum.Config['HealthReminderAt']){ $nudged=[datetime]$script:Yum.Config['HealthReminderAt'] } }catch{}
+        if(((Get-Date)-$nudged).TotalDays -lt 3){ return }
+        Update-YumConfigValue -Name HealthReminderAt -Value ((Get-Date).ToString('o'))
+        $msg=if($last){'Your last health check was {0:N0} days ago. Open YUMRAM > Health check for a one-click look at updates, security, space and hardware.' -f $age}else{'Run YUMRAM''s health check once - one click checks updates, security, free space, startup and hardware.'}
+        try{ Show-YumTrayNotice -Title 'YUMRAM - time for a health check' -Text $msg }catch{}
+        try{ Write-YumLog 'Health check reminder shown.' }catch{}
+    }catch{}
+}

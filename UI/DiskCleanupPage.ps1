@@ -299,15 +299,45 @@ function Update-YumDupButton {
     $State.Ui.DupRemove.IsEnabled=($sel.Count -gt 0 -and $null -eq $State['DupPs'])
     $State.Ui.DupRemove.Content=if($sel.Count){'Move {0} cop{1} to Recycle Bin ({2})' -f $sel.Count,$(if($sel.Count -eq 1){'y'}else{'ies'}),(Format-YumBytes $b)}else{'Move ticked copies to Recycle Bin'}
 }
+# ------------------------------------------------------------------ 5.22.1: tidy up (broken shortcuts, empty folders)
+function Start-YumTidyScan {
+    param([hashtable]$State)
+    if($null -ne $State['TidyPs']){ return }
+    $path=([string]$State.Ui.UsagePath.Text).Trim()
+    $State.Ui.TidyScan.IsEnabled=$false; $State.Ui.TidyRemove.IsEnabled=$false; $State.Ui.TidyStatus.Text='Looking for broken shortcuts and empty folders…'
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,[string]$Path) foreach($m in 'Core\Logging.ps1','Core\DiskCleanup.ps1','Core\Duplicates.ps1'){ try{ . (Join-Path $Root $m) }catch{} }
+        $rows=New-Object System.Collections.Generic.List[object]
+        foreach($r in @(Find-YumBrokenShortcuts)){ $r | Add-Member Selected $true -Force; $rows.Add($r) }
+        if($Path -and [IO.Directory]::Exists($Path)){ foreach($r in @(Find-YumEmptyFolders -Path $Path)){ $r | Add-Member Selected $false -Force; $rows.Add($r) } }
+        $rows.ToArray() }).AddArgument([string]$script:Yum.Root).AddArgument($path)
+    $State.TidyPs=$ps; $State.TidyHandle=$ps.BeginInvoke(); $State.TidyPath=$path
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=$State
+    $t.Add_Tick({param($s,$e)
+        $st=$s.Tag; if(-not $st.TidyHandle.IsCompleted){ return }
+        $s.Stop(); $rows=@(); try{ $rows=@($st.TidyPs.EndInvoke($st.TidyHandle) | ForEach-Object { $_ }) }catch{}; try{ $st.TidyPs.Dispose() }catch{}; $st.TidyPs=$null
+        $st.TidyRows=$rows; $st.Ui.TidyList.ItemsSource=$rows; $st.Ui.TidyScan.IsEnabled=$true
+        $b=@($rows | Where-Object { $_.Kind -eq 'Broken shortcut' }).Count; $f=@($rows | Where-Object { $_.Kind -eq 'Empty folder' }).Count
+        $st.Ui.TidyStatus.Text=('{0} broken shortcut{1} (ticked) and {2} empty folder{3} in {4} (not ticked - programs sometimes expect their empty folders; tick only ones you recognise).' -f $b,$(if($b -eq 1){''}else{'s'}),$f,$(if($f -eq 1){''}else{'s'}),$(if($st.TidyPath){$st.TidyPath}else{'-'}))
+        Update-YumTidyButton -State $st
+    })
+    $t.Start()
+}
+
+function Update-YumTidyButton {
+    param([hashtable]$State)
+    $n=@($State['TidyRows'] | Where-Object { $null -ne $_ -and [bool]$_.Selected }).Count
+    $State.Ui.TidyRemove.IsEnabled=($n -gt 0); $State.Ui.TidyRemove.Content=$(if($n){'Move {0} to Recycle Bin' -f $n}else{'Move ticked to Recycle Bin'})
+}
 function Show-YumDiskCleanup {
     try {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\DiskCleanup.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
+        foreach($n in 'TidyScan','TidyRemove','TidyStatus','TidyList','DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
         $state=@{Window=$window;Ui=$ui;Rows=@();Picked=@{};Busy=$false;Usage=$null;Progress=$null}
         $window.Tag=$state
-        foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','DupScan','DupRemove','DupList','Close'){$ui[$c].Tag=$state}
+        foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','DupScan','DupRemove','DupList','TidyScan','TidyRemove','TidyList','Close'){$ui[$c].Tag=$state}
         if(Test-YumIsElevated){$ui.AdminPill.Visibility='Collapsed';$ui.RestartAdmin.Visibility='Collapsed'}else{$ui.AdminText.Text='Not administrator: Windows'' own files are locked'}
         $ui.RestartAdmin.Add_Click({ try{ [void](Restart-YumAsAdministrator) }catch{} })
         $ui.UsagePath.Text=($env:SystemDrive+'\')
@@ -340,6 +370,16 @@ function Show-YumDiskCleanup {
             if($r -ne [System.Windows.MessageBoxResult]::Yes){return}
             Start-YumDiskClean -State $st -Keys ([string[]]@($rows | ForEach-Object { $_.Key }))
         })
+        $ui.TidyScan.Add_Click({param($s,$e) try{ Start-YumTidyScan -State $s.Tag }catch{ $s.Tag.Ui.TidyStatus.Text=$_.Exception.Message } })
+        $ui.TidyList.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
+            try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ $st=$s.Tag; foreach($r in @($st.TidyRows)){ if([string]$r.Path -eq [string]$cb.Tag){ $r.Selected=[bool]$cb.IsChecked } }; Update-YumTidyButton -State $st } }catch{} })
+        $ui.TidyRemove.Add_Click({param($s,$e) try{
+            $st=$s.Tag; $sel=@($st.TidyRows | Where-Object { [bool]$_.Selected }); if(-not $sel.Count){ return }
+            $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Move {0} item{1} to the Recycle Bin?`n`n{2}" -f $sel.Count,$(if($sel.Count -eq 1){''}else{'s'}),(($sel | Select-Object -First 12 | ForEach-Object { '• '+$_.Kind+': '+$_.Name }) -join "`n")),'YUMRAM - Tidy up',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+            $r=Remove-YumTidyItems -Rows $st.TidyRows
+            $st.TidyRows=@($st.TidyRows | Where-Object { [IO.File]::Exists($_.Path) -or [IO.Directory]::Exists($_.Path) }); $st.Ui.TidyList.ItemsSource=$st.TidyRows
+            $st.Ui.TidyStatus.Text=('{0} moved to the Recycle Bin.{1}' -f $r.Removed,$(if(@($r.Failed).Count){' Not moved: '+(@($r.Failed) -join ', ')}else{''})); Update-YumTidyButton -State $st }catch{ $s.Tag.Ui.TidyStatus.Text=$_.Exception.Message } })
         $ui.DupScan.Add_Click({param($s,$e) try{ Start-YumDuplicateScan -State $s.Tag }catch{ $s.Tag.Ui.DupStatus.Text=$_.Exception.Message } })
         $ui.DupList.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
             try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ $st=$s.Tag; foreach($r in @($st.DupRows)){ if([string]$r.Key -eq [string]$cb.Tag){ $r.Selected=[bool]$cb.IsChecked } }; Update-YumDupButton -State $st } }catch{} })

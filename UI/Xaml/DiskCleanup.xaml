@@ -164,6 +164,28 @@
                   </ListView>
                 </DockPanel>
               </TabItem>
+              <!-- 5.22.1 (Czkawka-style): broken shortcuts (ticked) and empty folders (not ticked - programs may expect them). -->
+              <TabItem Header="Tidy up">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="2,6,2,6">
+                    <Button x:Name="TidyRemove" DockPanel.Dock="Right" Content="Move ticked to Recycle Bin" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" IsEnabled="False" ToolTip="The ticked shortcuts and folders go to the Recycle Bin (you can restore them)."/>
+                    <Button x:Name="TidyScan" DockPanel.Dock="Right" Content="Find" Style="{StaticResource GhostButton}" ToolTip="Broken shortcuts on the Desktop and in the Start menu, and empty folders in the folder above (program and app-data folders are skipped)."/>
+                    <TextBlock x:Name="TidyStatus" Text="Finds shortcuts whose program is gone (Desktop, Start menu) and empty folders in the folder above." Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <ListView x:Name="TidyList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.View><GridView>
+                      <GridViewColumn Header="" Width="36">
+                        <GridViewColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected, Mode=OneWay}" Tag="{Binding Path}" VerticalAlignment="Center"/></DataTemplate></GridViewColumn.CellTemplate>
+                      </GridViewColumn>
+                      <GridViewColumn Header="What" Width="120" DisplayMemberBinding="{Binding Kind}"/>
+                      <GridViewColumn Header="Name" Width="420">
+                        <GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></GridViewColumn.CellTemplate>
+                      </GridViewColumn>
+                      <GridViewColumn Header="Changed" Width="90" DisplayMemberBinding="{Binding Modified}"/>
+                    </GridView></ListView.View>
+                  </ListView>
+                </DockPanel>
+              </TabItem>
             </TabControl>
           </DockPanel>
         </Border>

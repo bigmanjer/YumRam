@@ -95,3 +95,80 @@ function Remove-YumDuplicateCopies {
     }
     return [pscustomobject]@{Removed=$removed;Freed=$freed;Failed=$failed}
 }
+
+# ------------------------------------------------------------------ 5.22.1: empty folders and broken shortcuts
+# (Czkawka, the open-source cleaner, has both.) Only looked for; the ticked ones go to the Recycle Bin.
+
+function Find-YumEmptyFolders {
+    # Folders with no files anywhere inside (empty sub-folders count as empty). Skips Windows / program folders,
+    # links, hidden or system folders, and anything named like a program's own data folder that may be refilled.
+    param([Parameter(Mandatory=$true)][string]$Path,$Shared)
+    $skip=@($env:windir,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:ProgramData) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\').ToLowerInvariant() }
+    $result=New-Object System.Collections.Generic.List[object]
+    $walk=$null
+    $walk={ param([IO.DirectoryInfo]$d,[int]$depth)
+        # Returns $true when $d holds no files (recursively).
+        if($Shared -and $Shared['Cancel']){ return $false }
+        $empty=$true
+        try{ foreach($f in $d.EnumerateFiles()){ $empty=$false; break } }catch{ return $false }
+        $subs=@(); try{ $subs=@($d.EnumerateDirectories()) }catch{ return $false }
+        $emptyKids=New-Object System.Collections.Generic.List[object]
+        foreach($s in $subs){
+            if($s.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::Hidden)){ $empty=$false; continue }
+            # App and developer folders (AppData, .cache, .vscode, node_modules...) are created and expected by programs - never offered.
+            if($skip -contains $s.FullName.TrimEnd('\').ToLowerInvariant() -or $s.Name -in 'AppData','node_modules','$Recycle.Bin','System Volume Information','__pycache__','venv','.venv' -or $s.Name.StartsWith('.')){ $empty=$false; continue }
+            if(& $walk $s ($depth+1)){ $emptyKids.Add($s) }else{ $empty=$false }
+        }
+        if($Shared){ $Shared.Files=[int]$Shared.Files+1 }
+        if(-not $empty -or $depth -eq 0){ foreach($k in $emptyKids){ $result.Add([pscustomobject]@{Kind='Empty folder';Path=$k.FullName;Name=$k.Name;Folder=$k.Parent.FullName;Detail='no files inside';Modified=$k.LastWriteTime.ToString('yyyy-MM-dd')}) } }
+        return $empty
+    }
+    [void](& $walk ([IO.DirectoryInfo]::new($Path)) 0)
+    return $result.ToArray()
+}
+
+function Test-YumBrokenShortcut {
+    # $true when a .lnk points at a local file or folder that is gone. Shortcuts to Store apps, web pages, network
+    # paths or drives that are not plugged in are never called broken.
+    param([string]$Target)
+    if([string]::IsNullOrWhiteSpace($Target)){ return $false }
+    if($Target -notmatch '^[A-Za-z]:\\'){ return $false }
+    $root=[IO.Path]::GetPathRoot($Target); try{ $di=[IO.DriveInfo]::new($root); if(-not $di.IsReady -or $di.DriveType -notin 'Fixed'){ return $false } }catch{ return $false }
+    return -not ([IO.File]::Exists($Target) -or [IO.Directory]::Exists($Target))
+}
+
+function Find-YumBrokenShortcuts {
+    # Desktop and Start menu shortcuts (yours and all users') whose program is gone.
+    param([string[]]$Folders)
+    if(-not $Folders){ $Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('CommonDesktopDirectory'),[Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('CommonPrograms')) }
+    $sh=New-Object -ComObject WScript.Shell
+    $out=New-Object System.Collections.Generic.List[object]
+    foreach($f in @($Folders | Where-Object { $_ -and [IO.Directory]::Exists($_) } | Select-Object -Unique)){
+        foreach($l in @(Get-ChildItem -LiteralPath $f -Filter *.lnk -Recurse -File -ErrorAction SilentlyContinue)){
+            $tgt=''; try{ $tgt=[string]$sh.CreateShortcut($l.FullName).TargetPath }catch{}
+            if(Test-YumBrokenShortcut -Target $tgt){ $out.Add([pscustomobject]@{Kind='Broken shortcut';Path=$l.FullName;Name=$l.BaseName;Folder=$l.DirectoryName;Detail=('points to {0} - not there any more' -f $tgt);Modified=$l.LastWriteTime.ToString('yyyy-MM-dd')}) }
+        }
+    }
+    return $out.ToArray()
+}
+
+function Remove-YumTidyItems {
+    # Ticked empty folders / broken shortcuts -> Recycle Bin. A folder that has files again is skipped.
+    param([object[]]$Rows,[switch]$NoRecycleBin)
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $done=0; $failed=@()
+    foreach($r in @($Rows | Where-Object { [bool]$_.Selected } | Sort-Object { ([string]$_.Path).Length } -Descending)){
+        try{
+            if($r.Kind -eq 'Empty folder'){
+                if(-not [IO.Directory]::Exists($r.Path)){ continue }
+                if(@([IO.Directory]::EnumerateFiles($r.Path,'*','AllDirectories')).Count){ $failed+=('{0} (has files now)' -f $r.Name); continue }
+                if($NoRecycleBin){ [IO.Directory]::Delete($r.Path,$true) }else{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($r.Path,'OnlyErrorDialogs','SendToRecycleBin') }
+            } else {
+                if(-not [IO.File]::Exists($r.Path)){ continue }
+                if($NoRecycleBin){ [IO.File]::Delete($r.Path) }else{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($r.Path,'OnlyErrorDialogs','SendToRecycleBin') }
+            }
+            $done++
+        }catch{ $failed+=('{0} ({1})' -f $r.Name,$_.Exception.Message) }
+    }
+    return [pscustomobject]@{Removed=$done;Failed=$failed}
+}

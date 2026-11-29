@@ -1,5 +1,39 @@
 # Changelog
 
+# YUMRAM 5.23.0 — Hardware health, browser extension audit, tidy up, more app caches
+
+Research this round: BleachBit's open-source cleaner definitions (110 programs), Czkawka (open-source duplicate /
+empty-folder / broken-file finder), and what security suites check in browsers.
+
+- **Hardware health in the Health check** (user: "do more than just cleaners"): **battery wear** - how much charge it
+  still holds compared with new, from Windows' battery report (no administrator) - and **drive health** from Windows'
+  storage status (wear and temperature too when running as administrator). A badly worn battery or failing drive is a
+  "fix this" line with plain advice.
+- **Browser extension audit** (Security): every extension in Chrome, Edge, Brave, Vivaldi, Opera and Firefox, with
+  real names (localized names resolved). Extensions that did not come from the official store (or, in Firefox, are
+  not signed by Mozilla) get their own line - a common way adware and data-stealers get in - with Show its folder.
+- **Tidy up** (Disk cleanup › What's using my disk, Czkawka-style): **broken shortcuts** on the Desktop and in the
+  Start menu (pointing to programs that are gone; ticked) and **empty folders** in the folder you choose (not ticked -
+  programs sometimes expect them; app-data, dot- and program folders are never offered). Ticked ones go to the
+  Recycle Bin.
+- **More app caches** from BleachBit's definitions: Slack, Claude desktop, Java, Adobe Reader, GIMP, VLC album art,
+  Zoom logs and Microsoft Office diagnostic logs - caches and logs only (never recordings, messages or settings;
+  Claude Code's own data is never touched).
+- **Weekly health check reminder**: a tray note when the last check is more than 7 days old (not right after start,
+  at most every 3 days, never during a game; `HealthReminder=false` turns it off).
+- **Problems solved, not worked around** (user: "don't work around problems, solve problems"):
+  - *Battery reading*: a single reading can be far off - on a real laptop the charge gauge jumped between 10% and
+    64% week to week. YUMRAM now uses Windows' capacity history: one value per week (that week's highest, since a
+    gauge that has not seen a full charge reads low), median over 6 months - 45% on that laptop instead of 10% - and
+    says when the gauge is unstable, with how to calibrate it.
+  - *Free RAM shortcut taken*: when Ctrl+Alt+R (or the shortcut you chose) is taken by another program, YUMRAM uses the
+    first free alternative (Ctrl+Alt+Shift+R, Ctrl+Alt+F10, Ctrl+Shift+F10) and says so, instead of having no shortcut.
+  - *Browser extensions*: names with ™ or — were garbled (extension files are UTF-8 without a BOM and Windows
+    PowerShell read them as ANSI); now read as UTF-8. Checked on a real Chrome with three profiles (12 extensions).
+- The guard test that YUMRAM never changes power plans now allows exactly one read-only command (the battery report).
+- Tests: HardwareExtensionsTidyTest (fake browser profile, real dead shortcut, empty-folder rules, tidy removal,
+  battery/drive readings, caches); the UI test runs Tidy up.
+
 # YUMRAM 5.22.0 — Organized sidebar with badges, a better mini bar, no double bars, donations
 
 - **Sidebar in sections** (user: "organize it better like an expert"): MONITOR (Overview, Health check, What's

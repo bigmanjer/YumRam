@@ -1,0 +1,60 @@
+﻿#requires -Version 5.1
+# 5.22.1: browser extension audit (fake browser profile), broken shortcuts and empty folders (temp folder), tidy removal,
+# battery / drive health readings, more app caches and the health reminder switch.
+$ErrorActionPreference='Stop'
+$repoRoot=Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'App\Bootstrap.ps1')
+Initialize-YumConfig
+$script:Yum.Config.Logging=$false
+function Assert-That([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
+$tmp=Join-Path $env:TEMP ('yum-hxt-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
+try{
+    # 1. Browser extensions: one from the Chrome Web Store, one sideloaded with a localized name.
+    $ud=Join-Path $tmp 'User Data'; $a=Join-Path $ud 'Default\Extensions\aaaa\1.0'; $b=Join-Path $ud 'Default\Extensions\bbbb\2.0'
+    New-Item -ItemType Directory $a,$b,(Join-Path $b '_locales\en') | Out-Null
+    # Real manifests are UTF-8 without a BOM - names with ™ or — must read correctly (bug found on a real PC).
+    [IO.File]::WriteAllText((Join-Path $a 'manifest.json'),('{"name":"Good Blocker'+[char]0x2122+' '+[char]0x2014+' test","version":"1.0","update_url":"https://clients2.google.com/service/update2/crx"}'),(New-Object Text.UTF8Encoding $false))
+    '{"name":"__MSG_appName__","version":"2.0","default_locale":"en"}' | Set-Content (Join-Path $b 'manifest.json') -Encoding UTF8
+    '{"appName":{"message":"Shady Coupons"}}' | Set-Content (Join-Path $b '_locales\en\messages.json') -Encoding UTF8
+    $x=@(Get-YumBrowserExtensions -Roots @{Chrome=$ud})
+    Assert-That ($x.Count -eq 2) ("Two extensions found: {0}" -f $x.Count)
+    Assert-That (@($x | Where-Object { $_.Name -eq ('Good Blocker'+[char]0x2122+' '+[char]0x2014+' test') }).Count -eq 1) ('UTF-8 names read correctly: {0}' -f (($x | ForEach-Object Name) -join ' | '))
+    $side=@($x | Where-Object { -not $_.FromStore })
+    Assert-That ($side.Count -eq 1 -and $side[0].Name -eq 'Shady Coupons') ("Sideloaded one found with its real name: {0}" -f (($side | ForEach-Object Name) -join ','))
+    $rows=@(ConvertTo-YumExtensionRows -Extensions $x)
+    Assert-That ($rows.Count -eq 2 -and $rows[0].State -eq 'Warning' -and $rows[1].StateText -eq 'Not from store' -and $rows[1].Action -eq 'openloc') 'Summary line + one warning line with Show its folder.'
+
+    # 2. Broken shortcuts.
+    Assert-That (Test-YumBrokenShortcut -Target 'C:\Definitely\Not\Here\app.exe') 'Missing local program = broken.'
+    Assert-That (-not (Test-YumBrokenShortcut -Target (Join-Path $env:windir 'notepad.exe'))) 'Existing program = fine.'
+    foreach($t in '','https://example.com','\\server\share\app.exe','shell:AppsFolder\x'){ Assert-That (-not (Test-YumBrokenShortcut -Target $t)) "Not called broken: '$t'" }
+    $lf=Join-Path $tmp 'links'; New-Item -ItemType Directory $lf | Out-Null
+    $sh=New-Object -ComObject WScript.Shell
+    $l1=$sh.CreateShortcut((Join-Path $lf 'Gone.lnk')); $l1.TargetPath='C:\YumGone\nothing.exe'; $l1.Save()
+    $l2=$sh.CreateShortcut((Join-Path $lf 'Notepad.lnk')); $l2.TargetPath=(Join-Path $env:windir 'notepad.exe'); $l2.Save()
+    $bs=@(Find-YumBrokenShortcuts -Folders @($lf))
+    Assert-That ($bs.Count -eq 1 -and $bs[0].Name -eq 'Gone') ("Only the dead shortcut: {0}" -f (($bs | ForEach-Object Name) -join ','))
+
+    # 3. Empty folders: a\b (empty) counts, c has a file, AppData and dot-folders are never offered.
+    $ef=Join-Path $tmp 'ef'; New-Item -ItemType Directory "$ef\a\b","$ef\c","$ef\AppData\x","$ef\.cache\y" | Out-Null; 'x' | Set-Content "$ef\c\file.txt"
+    $e=@(Find-YumEmptyFolders -Path $ef)
+    Assert-That ($e.Count -eq 1 -and $e[0].Name -eq 'a') ("Only 'a' (with its empty sub-folder) is offered: {0}" -f (($e | ForEach-Object Name) -join ','))
+
+    # 4. Tidy removal (temp only, no Recycle Bin): removes the ticked ones, skips a folder that got a file.
+    $rows=@($bs[0] | Select-Object *,@{n='Selected';e={$true}})+@($e[0] | Select-Object *,@{n='Selected';e={$true}})
+    $r=Remove-YumTidyItems -Rows $rows -NoRecycleBin
+    Assert-That ($r.Removed -eq 2 -and -not (Test-Path "$ef\a") -and -not (Test-Path (Join-Path $lf 'Gone.lnk')) -and (Test-Path (Join-Path $lf 'Notepad.lnk'))) ('Ticked items removed, others kept: {0}' -f $r.Removed)
+
+    # 5. Hardware readings (live, read-only).
+    $bh=Get-YumBatteryHealth; if($null -ne $bh){ Assert-That ($bh.Percent -ge 0 -and $bh.Percent -le 100 -and $bh.DesignWh -gt 0) 'Battery health in range.' }
+    $dh=@(Get-YumDriveHealth); Assert-That ($dh.Count -ge 1 -and [string]$dh[0].Health) 'Drive health read.'
+
+    # 6. More app caches (BleachBit-derived) are listed; nothing from Claude Code's own data.
+    $ac=(Get-YumDiskJunkCategories | Where-Object Key -eq 'AppCache').Roots
+    Assert-That (@($ac | Where-Object { $_ -like '*Slack\Cache' }).Count -eq 1 -and @($ac | Where-Object { $_ -like '*Java\Deployment\cache' }).Count -ge 1) 'Slack and Java caches are included.'
+    Assert-That (@($ac | Where-Object { $_ -match '\\\.claude\\' -or $_ -match 'claude-cli' }).Count -eq 0) 'Claude Code data is never offered.'
+
+    # 7. Health reminder switch exists.
+    Assert-That ([bool](Get-Command Invoke-YumHealthReminder -ErrorAction SilentlyContinue)) 'Health reminder is wired.'
+}finally{ Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+Write-Host ("HardwareExtensionsTidyTest passed. Battery: {0}; drives: {1}." -f $(if($bh){'{0}% of new' -f $bh.Percent}else{'none'}),(($dh | ForEach-Object { $_.Name+' '+$_.Health }) -join ', '))

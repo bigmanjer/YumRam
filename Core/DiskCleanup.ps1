@@ -129,7 +129,17 @@ $script:YumTempKeepExt=@('.doc','.docx','.docm','.xls','.xlsx','.xlsm','.ppt','.
 $script:YumTempKeepDirs=@('Temp1_','Temp2_','Temp3_','Rar$','7z')
 
 function Get-YumDiskJunkCategories {
-    # Every location is a cache or leftover that Windows or the program recreates. Advice: Clean = safe for
+    # 5.22.1: more app caches, from BleachBit's open-source cleaner definitions (Windows paths, caches and logs only -
+    # never messages, logins, recordings, documents or settings). Wildcard folders are expanded here.
+    $moreApps=@((Join-Path $env:APPDATA 'Slack\Cache'),(Join-Path $env:APPDATA 'Slack\Code Cache'),(Join-Path $env:APPDATA 'Slack\GPUCache'),
+        (Join-Path $env:APPDATA 'Claude\Cache'),(Join-Path $env:APPDATA 'Claude\Code Cache'),(Join-Path $env:APPDATA 'Claude\GPUCache'),
+        (Join-Path $env:USERPROFILE 'AppData\LocalLow\Sun\Java\Deployment\cache'),(Join-Path $env:APPDATA 'Sun\Java\Deployment\cache'),
+        (Join-Path $env:APPDATA 'vlc\art'),(Join-Path $env:APPDATA 'Zoom\logs'),(Join-Path $env:LOCALAPPDATA 'Microsoft\Office\OffDiag'))
+    # Store (MSIX) copy of the Claude app keeps its Electron caches inside its package folder.
+    try{ foreach($pk in [IO.Directory]::GetDirectories((Join-Path $env:LOCALAPPDATA 'Packages'),'Claude_*')){ foreach($sub in 'Cache','Code Cache','GPUCache'){ $x=Join-Path $pk ('LocalCache\Roaming\Claude\'+$sub); if([IO.Directory]::Exists($x)){ $moreApps+=$x } } } }catch{}
+    foreach($pat in @((Join-Path $env:LOCALAPPDATA 'Adobe\Acrobat'),(Join-Path $env:APPDATA 'GIMP'))){
+        try{ if([IO.Directory]::Exists($pat)){ foreach($v in [IO.Directory]::GetDirectories($pat)){ foreach($sub in 'Cache','tmp'){ $x=Join-Path $v $sub; if([IO.Directory]::Exists($x)){ $moreApps+=$x } } } } }catch{}
+    }    # Every location is a cache or leftover that Windows or the program recreates. Advice: Clean = safe for
     # everyone; YourCall = safe, but with a small side effect explained in Effect.
     $la=$env:LOCALAPPDATA; $win=$env:windir; $pd=$env:ProgramData
     $chromium=@()
@@ -166,8 +176,8 @@ function Get-YumDiskJunkCategories {
         # 5.15.2 (user: "disk cleanup needs to be better, do research"): app caches, driver installer leftovers, old
         # Windows logs, and Windows' own deep clean-up (component store, old drivers, previous Windows) - the same tools
         # Microsoft documents for Disk Cleanup / DISM, never hand-deleting system folders.
-        [pscustomobject]@{Key='AppCache';Name='App caches (Discord, Steam, Epic, Teams, VS Code)';Advice='Clean';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@()
-            Roots=@((Join-Path $env:APPDATA 'discord\Cache'),(Join-Path $env:APPDATA 'discord\Code Cache'),(Join-Path $env:APPDATA 'discord\GPUCache'),(Join-Path $la 'Steam\htmlcache\Cache'),(Join-Path $la 'Steam\htmlcache\Code Cache'),(Join-Path $la 'Steam\htmlcache\GPUCache'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache_4430'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache_4147'),(Join-Path $la 'Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache'),(Join-Path $env:APPDATA 'Code\Cache'),(Join-Path $env:APPDATA 'Code\CachedData'),(Join-Path $env:APPDATA 'Code\Code Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\Code Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\GPUCache'))+$steam
+        [pscustomobject]@{Key='AppCache';Name='App caches (Discord, Steam, Epic, Teams, VS Code, Slack, Claude, Java, Adobe Reader, GIMP, VLC, Zoom, Office)';Advice='Clean';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@()
+            Roots=@((Join-Path $env:APPDATA 'discord\Cache'),(Join-Path $env:APPDATA 'discord\Code Cache'),(Join-Path $env:APPDATA 'discord\GPUCache'),(Join-Path $la 'Steam\htmlcache\Cache'),(Join-Path $la 'Steam\htmlcache\Code Cache'),(Join-Path $la 'Steam\htmlcache\GPUCache'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache_4430'),(Join-Path $la 'EpicGamesLauncher\Saved\webcache_4147'),(Join-Path $la 'Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache'),(Join-Path $env:APPDATA 'Code\Cache'),(Join-Path $env:APPDATA 'Code\CachedData'),(Join-Path $env:APPDATA 'Code\Code Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\Code Cache'),(Join-Path $env:APPDATA 'Microsoft\Teams\GPUCache'))+$steam+$moreApps
             Why='Web pictures and scripts these apps saved to open faster, plus Steam''s own log files and crash reports. Only caches: never your messages, logins, downloads, games, saves or settings. (Spotify is left out on purpose: its folder can hold the songs you downloaded for offline listening.)';Effect='The apps load things again the first time. Close the apps first for the biggest result; files in use are skipped.'}
         [pscustomobject]@{Key='StoreTemp';Name='Store app temporary files';Advice='Clean';Admin=$false;Auto=$false;MinAgeHours=24;Patterns=@();Roots=@($storeTemp)
             Why='Temporary files and web caches of apps from the Microsoft Store (Photos, Widgets, Xbox, Teams and others) - only their Temp and web-cache folders, never the apps'' data or settings.';Effect='Nothing you will notice. Files from the last 24 hours and files in use are skipped.'}
@@ -276,7 +286,7 @@ function Get-YumOpenCacheApps {
     param([string[]]$Keys)
     $map=@{
         Browser=@(@('chrome','Chrome'),@('msedge','Edge'),@('brave','Brave'),@('opera','Opera'),@('vivaldi','Vivaldi'),@('firefox','Firefox'))
-        AppCache=@(@('discord','Discord'),@('spotify','Spotify'),@('steamwebhelper','Steam'),@('EpicGamesLauncher','Epic Games'),@('ms-teams','Teams'),@('Teams','Teams (classic)'),@('steam','Steam'),@('Code','VS Code'))
+        AppCache=@(@('slack','Slack'),@('claude','Claude'),@('Zoom','Zoom'),@('AcroRd32','Adobe Reader'),@('Acrobat','Adobe Acrobat'),@('vlc','VLC'),@('gimp-2.10','GIMP'),@('gimp-3.0','GIMP'),@('discord','Discord'),@('spotify','Spotify'),@('steamwebhelper','Steam'),@('EpicGamesLauncher','Epic Games'),@('ms-teams','Teams'),@('Teams','Teams (classic)'),@('steam','Steam'),@('Code','VS Code'))
         DevCaches=@(@('node','Node.js'),@('dotnet','.NET'),@('pip','pip'),@('go','Go'))
     }
     $running=@{}; foreach($p in @(Get-Process -ErrorAction SilentlyContinue)){ $running[$p.ProcessName.ToLowerInvariant()]=$true }
