@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.21.0: duplicate file finder (Glary Utilities, CCleaner and Wise have one). Only true copies count: same size, then
 # the same quick fingerprint (first and last 64 KB), then the same full SHA-256. One copy of every group is always
 # kept; the others go to the Recycle Bin only when you tick them and confirm. Skipped on purpose: Windows, Program

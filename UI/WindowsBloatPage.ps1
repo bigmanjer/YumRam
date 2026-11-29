@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15: Windows bloat page (Core\WindowsBloat.ps1 does the work). Hosted in the main window like the other pages.
 # App scans and removals run in a background runspace (Get/Remove-AppxPackage take seconds); the UI thread only
 # polls with a DispatcherTimer and renders, as everywhere else in YUMRAM.

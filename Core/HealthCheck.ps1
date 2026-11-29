@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.21.0: one-click PC health check (what CCleaner "Health Check", Microsoft PC Manager "Health check" and Advanced
 # SystemCare's one-click scan do), built from YUMRAM's own checks: protection gaps, threat check, program / driver /
 # firmware updates, junk, free space, startup apps, Windows bloat, broken uninstall entries, ClamAV, open Wi-Fi,

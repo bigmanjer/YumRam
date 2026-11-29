@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.19.0: Updates page - programs (winget), drivers, firmware (BIOS/UEFI) and waiting Windows updates in one list.
 # Drivers and firmware come from the same catalogue Windows Update uses (the hardware makers publish them there and
 # Microsoft signs them); YUMRAM reads it directly, shows what is waiting and installs only what you pick. Firmware

@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15.2 (user request: "make sure we manage VRAM properly; can we trim VRAM?"). Research: Windows' video memory
 # manager (VidMm) owns all graphics memory and decides residency/eviction; no supported API lets one program free
 # another program's VRAM. What really helps, and what YUMRAM does:

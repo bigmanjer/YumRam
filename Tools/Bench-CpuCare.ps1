@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 <#
 Game CPU benchmark for CPU care (5.15). Runs ONLY YUMRAM's own test programs - never touches your real apps.
 

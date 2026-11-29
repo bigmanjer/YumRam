@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.12: memory-leak alerts.
 # Microsoft's guidance for finding a user-mode leak is a process's Private Bytes rising steadily over time;
 # a fixed size threshold fires on programs that are simply large. So YUMRAM samples each program's private

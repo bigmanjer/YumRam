@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 function Get-YumStableIntelligenceKeyFromValues {
     param([string]$Source,[string]$Name,[string]$Path,[string]$Publisher,[string]$PackageFullName='')
     $sourceText=([string]$Source).Trim().ToLowerInvariant();$nameText=([string]$Name).Trim().ToLowerInvariant();$pathText=([string]$Path).Trim().ToLowerInvariant();$publisherText=([string]$Publisher).Trim().ToLowerInvariant();$pkg=([string]$PackageFullName).Trim().ToLowerInvariant()

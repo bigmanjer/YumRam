@@ -16,7 +16,7 @@
         <TextBlock Text="YUMRAM" Style="{StaticResource AppTitle}"/>
         <TextBlock x:Name="Version" Text="Version" Style="{StaticResource Caption}"/>
         <TextBlock x:Name="NameMeaning" Text="Yume's Ultimate Machine Rescue And Maintenance" Style="{StaticResource Caption}" FontWeight="SemiBold" Foreground="{StaticResource Brand}"/>
-        <TextBlock x:Name="Dedication" Text="Named for Yume 💜" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="Dedication" Text="Named for Yume 💜" Style="{StaticResource Caption}"/><TextBlock Text="© 2026 BMJ Software  •  Free software under the GNU GPL v3 or later - no warranty" Style="{StaticResource Caption}" ToolTip="You may use, study, share and change YUMRAM. Shared changes must stay free under the same licence. See the LICENSE file in the YUMRAM folder."/>
         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
           <Button x:Name="CheckUpdates" Content="⟳  Check for updates" Style="{StaticResource GhostButton}" Padding="8,3" ToolTip="Ask GitHub whether a newer YUMRAM release exists. Nothing about you or your PC is sent."/>
           <TextBlock x:Name="UpdateStatus" Text="" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" MaxWidth="520"/>

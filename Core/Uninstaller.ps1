@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.17.0 (user: "consider an ability like IObit Uninstaller - I'd uninstall that program if YUMRAM did that").
 # Uninstall programs the safe way, then clean what they leave behind:
 #  - The list is Windows' own (the Uninstall registry keys: all users 64/32-bit + this account) plus Store apps.

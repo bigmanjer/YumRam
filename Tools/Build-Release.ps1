@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 <#
 Builds a GitHub release package in dist\:
   YUMRAM-<version>.zip   program files + YUMRAM.exe (no user data, no tests, no screenshots)
@@ -25,7 +27,8 @@ try{
     New-Item -ItemType Directory -Path (Join-Path $stage 'Launcher') -Force | Out-Null; Copy-Item -LiteralPath (Join-Path $root 'Launcher\YUMRAM.ico') -Destination (Join-Path $stage 'Launcher')
     # 5.15: the game benchmark (Settings > CPU > Measure games on this PC) ships with the program.
     New-Item -ItemType Directory -Path (Join-Path $stage 'Tools') -Force | Out-Null; Copy-Item -LiteralPath (Join-Path $root 'Tools\Bench-CpuCare.ps1') -Destination (Join-Path $stage 'Tools')
-    foreach($f in 'README.md','CHANGELOG.md'){ $src=Join-Path $root $f; if(Test-Path -LiteralPath $src){Copy-Item -LiteralPath $src -Destination $stage} }
+    foreach($f in 'README.md','CHANGELOG.md','LICENSE'){   # GPL: the licence text ships with every copy
+    $src=Join-Path $root $f; if(Test-Path -LiteralPath $src){Copy-Item -LiteralPath $src -Destination $stage} }
     [IO.File]::WriteAllText((Join-Path $stage 'VERSION'),$Version+"`r`n")
     $cfg=Join-Path $stage 'Config\default-config.json'
     $json=[IO.File]::ReadAllText($cfg)

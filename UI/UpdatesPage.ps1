@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.19.0: Updates page (Core\DeviceUpdates.ps1 + Get-YumOutdatedApps in Core\Security.ps1 do the work).
 # Programs (winget), drivers and firmware (Windows Update's hardware catalogue), BIOS age, graphics drivers and
 # waiting Windows updates - read in background runspaces; nothing is installed until a button is pressed.

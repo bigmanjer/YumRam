@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.7: Startup apps (IObit Startup Optimizer / Task Manager "Startup apps" parity).
 #
 # YUMRAM turns startup apps on/off exactly the way Windows Task Manager does: it never deletes the Run

@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.18.0: Security page (Core\Security.ps1 does the work). Everything is read in background runspaces; the window
 # thread only shows results. Nothing changes until the user presses a button (and Windows asks where it must).
 # 5.19.0: ClamAV (Core\ClamAv.ps1) is YUMRAM's own virus scanner here - install, virus list, Quick / Full / folder

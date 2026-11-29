@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.13: "Report a problem" (About page and tray menu).
 # Opens GitHub's bug-report form in the browser with the details filled in: YUMRAM version, administrator
 # mode, Windows version, CPU, RAM and the last lines of YUMRAM.log. Nothing is sent by YUMRAM itself: the

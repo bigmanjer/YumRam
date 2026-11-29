@@ -1,3 +1,5 @@
+// Copyright (C) 2026 BMJ Software
+// YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 // YUMRAM-Setup.exe - per-user installer (5.12). The release zip is embedded as a resource.
 // Installs to %LOCALAPPDATA%\Programs\YUMRAM (no administrator), adds Start menu (+ optional desktop)
 // shortcuts and an entry in Settings > Apps (HKCU ...\Uninstall\YUMRAM) whose Uninstall runs

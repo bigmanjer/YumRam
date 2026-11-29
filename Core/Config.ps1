@@ -1,4 +1,6 @@
-﻿function New-YumRamRuntime {
+﻿# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+function New-YumRamRuntime {
     [ordered]@{
         Root = $script:Root
         ConfigDirectory = $script:Root

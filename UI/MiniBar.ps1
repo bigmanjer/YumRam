@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15.2 (user request: "minimize to a little bar or box that can float and move on screen, and be able to hide it
 # in the tray / the little arrow on the taskbar"). A small always-on-top bar with RAM, CPU, GPU and disk, Free RAM,
 # Open and Hide (to the tray icon). Drag it anywhere; its position is remembered. Reads only while it is visible

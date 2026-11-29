@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 <#
 Builds YUMRAM.exe (Launcher\YumramLauncher.cs) with the C# compiler that ships with .NET Framework 4,
 so no SDK or extra tools are needed. Also draws Launcher\YUMRAM.ico (PNG frames 16-256 px).

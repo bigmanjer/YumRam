@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 if(-not (Get-Command Add-YumCompiledType -ErrorAction SilentlyContinue)){ . (Join-Path $PSScriptRoot '..\Core\TypeCache.ps1') }
 # 5.16.2 (user: "make it not look like a PowerShell program - the top bar and the taskbar"). YUMRAM runs inside
 # powershell.exe, so Windows showed PowerShell's icon in the title bar and on the taskbar, grouped it with PowerShell

@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15: Windows bloat - preinstalled apps and Windows ad/suggestion/AI settings, all reversible.
 #
 # Research (Docs/AUDIT-AND-RESEARCH-2026-11.md): modelled on the safety lists of Win11Debloat (MIT,

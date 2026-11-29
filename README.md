@@ -6,7 +6,7 @@
 
 **Keeps your Windows PC fast by keeping RAM free and the CPU fair — automatically.**
 
-[![Version](https://img.shields.io/badge/version-5.23.0-a855f7)](CHANGELOG.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE) [![Version](https://img.shields.io/badge/version-5.23.0-a855f7)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
@@ -173,5 +173,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE
 ## Status
 
 YUMRAM is **beta** software: feature-complete for everyday use and tested on real hardware. Please report anything odd with **About › Report a problem**.
-No license has been chosen yet, so all rights are reserved by the YUMRAM contributors — you may read
-the code, but please ask before reusing or redistributing it.
+## License
+
+YUMRAM is free software, © 2026 **BMJ Software**, released under the **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)).
+You may use, study, share and change it; if you share a changed version, it must stay free under the same licence with its source code.
+YUMRAM comes **without any warranty**. ClamAV, which YUMRAM can install, is a separate program by Cisco Talos under the GNU GPL v2.

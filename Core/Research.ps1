@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 Set-StrictMode -Version Latest
 
 # Per-run evidence inventories (reset by Invoke-YumResearch). Declared here so the helpers also work when

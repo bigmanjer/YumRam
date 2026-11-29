@@ -1,4 +1,6 @@
-﻿function Test-YumNameInList {
+﻿# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+function Test-YumNameInList {
     param([string]$Name,[string[]]$List)
     if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
     $clean = $Name -replace '\.exe$',''

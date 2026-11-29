@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15.9 (start-up measured): every start compiled the same ~12 C# helpers with Add-Type, and each compile starts
 # the C# compiler (220-430 ms each on the test PC) - about 3 s of every start. Each helper is now compiled once into
 # a DLL in YUMRAM's own Runtime\TypeCache folder (same folder trust as YUMRAM's scripts; never packaged) and loaded

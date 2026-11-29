@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.17.0: Uninstall programs page (Core\Uninstaller.ps1 does the work). Hosted in the main window like the other pages.
 
 function ConvertTo-YumUninstallRow {

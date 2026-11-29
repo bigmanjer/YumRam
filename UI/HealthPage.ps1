@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.21.0: Health check page (Core\HealthCheck.ps1 does the work in a background runspace). The score card has its own
 # progress bar (Intelligence style), so the shell's shared bar stays hidden here.
 

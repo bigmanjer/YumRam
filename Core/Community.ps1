@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15: community game results - opt-in sharing and shared learning.
 #
 # What a user can share (only if THEY choose, after seeing the exact text): their CPU model, cores/threads,

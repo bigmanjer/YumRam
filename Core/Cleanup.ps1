@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 
 function Get-YumPressureDecision {
     param([Parameter(Mandatory)]$Memory,[Parameter(Mandatory)][string]$Mode)

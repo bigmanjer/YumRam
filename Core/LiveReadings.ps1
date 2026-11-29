@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15.2: live CPU / GPU / VRAM readings that work whether or not monitoring is on (user report: CPU speed showed
 # "-- GHz" and GPU did not move while monitoring was off; GPU "3D" was unexplained and VRAM was missing).
 # Counters are opened once, then read with NextValue / one ReadCategory. Since 5.15.9 the app reads them in a background runspace (Start-YumLiveSampler).

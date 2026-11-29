@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.19.0: ClamAV - the open-source virus scanner (Cisco Talos, GPL) - as YUMRAM's own scanner.
 # YUMRAM downloads the official Windows build from Cisco's GitHub releases, checks its SHA-256 against the digest
 # GitHub publishes, unpacks only the program files into YUMRAM's own folder (no installer, no administrator),

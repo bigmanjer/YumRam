@@ -1,4 +1,6 @@
-﻿
+﻿# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+
 function Get-YumProcessCpuMap {
     # 5.15 review: CPU care already measures every program's CPU share once a second (one snapshot call).
     # Use that when it is fresh; the WMI performance class below took 0.46-0.78 s per call even when idle.

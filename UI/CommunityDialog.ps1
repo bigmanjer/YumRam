@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15: "Help everyone" - shows exactly what would be shared from "Measure games" and lets the user decide.
 
 function Show-YumCommunityShareDialog {

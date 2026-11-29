@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.15.2 (user report: a friend "didn't know what things were for - it told him what it was, but not for what
 # device or stuff like that"). One plain answer to "what is it for?" used by Intelligence, What's running and
 # Startup apps. Sources, best first: YUMRAM's catalog, the Windows service description, the file's own

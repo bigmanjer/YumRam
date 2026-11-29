@@ -1,4 +1,6 @@
-﻿# Optional background reclamation. This module intentionally does NOT disable services.
+﻿# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+# Optional background reclamation. This module intentionally does NOT disable services.
 # Automatic cleanup may stop only explicitly classified optional background processes.
 # Services require explicit user configuration and dependency checks.
 

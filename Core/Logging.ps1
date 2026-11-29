@@ -1,4 +1,6 @@
-﻿$script:YumLogWrites = 0   # 5.15: line counter for log rotation (must exist: the app runs in strict mode)
+﻿# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+$script:YumLogWrites = 0   # 5.15: line counter for log rotation (must exist: the app runs in strict mode)
 function Get-YumLogPath {
     try {
         if ($null -eq $script:Yum) { return $null }

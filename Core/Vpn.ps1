@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.19.2: VPN check (user: "what are we doing about VPN?"). YUMRAM does not run VPN servers - your VPN (Proton,
 # Mullvad, WireGuard, any other) does that. YUMRAM checks it actually protects you:
 #  * what websites see (your public IP's country, city and network owner) - asked from Mullvad's public connection

@@ -1,4 +1,6 @@
-﻿// YUMRAM.exe - small native launcher and updater (5.10).
+﻿// Copyright (C) 2026 BMJ Software
+// YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+// YUMRAM.exe - small native launcher and updater (5.10).
 //
 // Why a real launcher instead of PS2EXE: PS2EXE wraps the script in its own PowerShell host, and
 // antivirus machine-learning engines repeatedly flag those builds (per file hash, so every release

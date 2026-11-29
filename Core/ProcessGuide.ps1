@@ -1,4 +1,6 @@
 ﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 <#
 Plain-language process guide (5.5). Used by the Top Processes window to explain, in everyday words,
 what a running program is, whether it is safe to close, and what YUMRAM does with it.
