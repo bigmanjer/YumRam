@@ -820,7 +820,7 @@ function Get-YumResearchPlacement {
     param(
         [string]$Name,[string]$Path,[string]$Publisher,[string]$Product,[string]$Signature,
         [string]$Category,[string]$Risk,[string]$Reason,[object[]]$RegistryEvidence=@(),
-        [object]$WingetEvidence=$null,[object[]]$AppxEvidence=@(),[object]$OnlineEvidence=$null,[object]$SignatureEvidence=$null,[object]$FileEvidence=$null,[object[]]$ServiceEvidence=@()
+        [object]$WingetEvidence=$null,[object[]]$AppxEvidence=@(),[object]$OnlineEvidence=$null,[object]$SignatureEvidence=$null,[object]$FileEvidence=$null,[object[]]$ServiceEvidence=@(),[string]$KnownLabel='',[string]$KnownCategory=''
     )
     $baseName=([string]$Name).Trim()
     $lower=($baseName+' '+[string]$Path+' '+[string]$Publisher+' '+[string]$Product).ToLowerInvariant()
@@ -838,9 +838,18 @@ function Get-YumResearchPlacement {
 
     if($lower -match '(?i)\\windows\\system32\\drivers\\|\\driverstore\\|\\drivers\\'){$scores.Drivers+=45;[void]$evidence.Add('Windows driver path')}
     if($lower -match '(?i)defender|antimalware|securityhealth|crowdstrike|sentinelone|eset|bitdefender|malwarebytes|sophos|mcafee'){$scores.Security+=45;[void]$evidence.Add('Security software identity pattern')}
-    if($lower -match '(?i)steam|epic|riot|ubisoft|battle\.net|xbox|valorant|fortnite|minecraft|apex|overwatch|warframe|gta5'){$scores.Gaming+=35;[void]$evidence.Add('Gaming software identity pattern')}
+    if($lower -match '(?i)steam|epic|riot|ubisoft|battle\.net|xbox|roblox|bloxstrap|fishstrap|valorant|fortnite|minecraft|apex|overwatch|warframe|gta5'){$scores.Gaming+=35;[void]$evidence.Add('Gaming software identity pattern')}
     if($lower -match '(?i)onedrive|dropbox|googledrive|icloud|megasyn|teams|slack|discord|zoom|spotify|adobe|creative cloud'){$scores.Background+=25;[void]$evidence.Add('Background application identity pattern')}
 
+    # 5.24.0 (user: "couldn't research Roblox or VoiceMeeter"): YUMRAM's own program guide knows these files
+    # (RobloxPlayerBeta, voicemeeter8x64...) although their names match no installed-program name. A guide match with a
+    # valid signature is strong identity evidence; without a signature it is only a hint.
+    if(-not [string]::IsNullOrWhiteSpace($KnownLabel)){
+        $sigOk=($null -ne $SignatureEvidence -and [string]$SignatureEvidence.Status -eq 'Valid')
+        $bucket=switch -Regex ([string]$KnownCategory){ 'Game' {'Gaming'} 'Driver|Hardware' {'Drivers'} 'Security' {'Security'} 'Background' {'Background'} default {'Application'} }
+        if($sigOk){ $scores[$bucket]+=45; [void]$evidence.Add(('YUMRAM program guide: {0} (signed file)' -f $KnownLabel)) }
+        else{ $scores.Application+=10; [void]$evidence.Add(('Named like {0} (YUMRAM program guide); signature not verified' -f $KnownLabel)) }
+    }
     foreach($reg in @($RegistryEvidence)){
         $match=[int]$reg.Score
         if($match -ge 60){$scores.Application+=35;[void]$evidence.Add('Strong installed-software registry match')}
@@ -959,12 +968,14 @@ function Get-YumResearchPlacement {
     if($null -ne $windowsServiceBinary -or ($microsoftPackageId -and $isWindowsAppxComponent)){$signerMatches=$true;$appxStrong=$appxStrong -or $microsoftPackageId}
     $onlineStrong=($null -ne $OnlineEvidence -and [bool]$OnlineEvidence.Success -and [int]$OnlineEvidence.BestScore -ge 70 -and [int]$OnlineEvidence.VerifiedCount -gt 0)
     $fileStrong=($null -ne $FileEvidence -and ((-not [string]::IsNullOrWhiteSpace($Publisher) -and -not [string]::IsNullOrWhiteSpace([string]$FileEvidence.Company) -and (Get-YumResearchTokenOverlap -Left $Publisher -Right ([string]$FileEvidence.Company)) -ge 60) -or (-not [string]::IsNullOrWhiteSpace($Name) -and -not [string]::IsNullOrWhiteSpace([string]$FileEvidence.Product) -and (Get-YumResearchTokenOverlap -Left $Name -Right ([string]$FileEvidence.Product)) -ge 60)))
-    $identitySignals=@( @($registryStrong,$signerMatches,$wingetStrong,$appxStrong,$onlineStrong,$fileStrong,(@($ServiceEvidence|Where-Object{[int]$_.Score -ge 70}).Count -gt 0)) | Where-Object { $_ } )
+    $guideStrong=(-not [string]::IsNullOrWhiteSpace($KnownLabel) -and $signatureStrong)   # 5.24.0: program guide + valid signature
+    $identitySignals=@( @($registryStrong,$signerMatches,$wingetStrong,$appxStrong,$onlineStrong,$fileStrong,(@($ServiceEvidence|Where-Object{[int]$_.Score -ge 70}).Count -gt 0),$guideStrong) | Where-Object { $_ } )
     $strongProof=($identitySignals.Count -ge 1)
     $multiSourceProof=($identitySignals.Count -ge 2)
     # Online corroboration is supplemental. Two independent local identity anchors can safely promote an item.
     $strongIdentityPromotion=(
-        ($signerMatches -and ($fileStrong -or $wingetStrong -or $registryStrong -or $appxStrong)) -or
+        ($signerMatches -and ($fileStrong -or $wingetStrong -or $registryStrong -or $appxStrong -or $guideStrong)) -or
+        ($guideStrong -and ($fileStrong -or $registryStrong -or $wingetStrong)) -or
         ($wingetStrong -and ($fileStrong -or $registryStrong -or $appxStrong)) -or
         ($registryStrong -and ($fileStrong -or $appxStrong)) -or
         ($appxStrong -and $fileStrong)
@@ -1176,6 +1187,8 @@ function Invoke-YumResearch {
             $placementOnRecord=[string]$r.Placement
             # Defense-in-depth: the worker must enforce the same authoritative queue predicate as the UI.
             $needs=Test-YumResearchUnresolved -Record $r
+            # 5.24.0: "Re-check all" asks for fresh research of resolved items too.
+            if($ForceFreshResearch -and -not $needs -and -not ($null -ne $r.PSObject.Properties['ManualOverride'] -and [bool]$r.ManualOverride)){ $needs=$true }
             if(-not $needs){
                 $r|Add-Member -NotePropertyName ResearchRunDisposition -NotePropertyValue 'Unchanged' -Force
                 $r|Add-Member -NotePropertyName ResearchRunResolved -NotePropertyValue $false -Force
@@ -1270,16 +1283,24 @@ function Invoke-YumResearch {
                     if(($effectivePublisher -eq 'Unknown' -or [string]::IsNullOrWhiteSpace($effectivePublisher)) -and -not [string]::IsNullOrWhiteSpace([string]$parentFolderEvidence.Company)){$effectivePublisher=[string]$parentFolderEvidence.Company}
                     if([string]::IsNullOrWhiteSpace($effectiveProduct) -and -not [string]::IsNullOrWhiteSpace([string]$parentFolderEvidence.Product)){$effectiveProduct=[string]$parentFolderEvidence.Product}
                 }
+                # 5.24.0: the program-guide name ("Roblox", "VoiceMeeter (VB-Audio)") is looked up too - file names such as
+                # RobloxPlayerBeta or voicemeeter8x64 match no installed-program name on their own.
+                $knownLabel=''; $knownCategory=''
+                try{ if($null -ne $r.PSObject.Properties['KnownApp']){ $knownLabel=[string]$r.KnownApp; if($knownLabel){ $knownCategory=[string]$r.Category } }
+                     if(-not $knownLabel -and (Get-Command Get-YumKnownApp -ErrorAction SilentlyContinue)){ $exeForKnown=Get-YumResearchExecutablePath -Path ([string]$r.Path); $ka=Get-YumKnownApp -Name ([string]$r.Name) -Path $(if($exeForKnown){$exeForKnown}else{[string]$r.Path}) -Publisher $effectivePublisher; if($ka){ $knownLabel=[string]$ka.Label; $knownCategory=[string]$ka.Category } } }catch{}
+                $lookupName=if($knownLabel){ ($knownLabel -replace '\s*\(.*\)$','') }else{ [string]$r.Name }
                 $registry=@(Get-YumInstalledSoftwareResearch -Name ([string]$r.Name) -Publisher $effectivePublisher -Path ([string]$r.Path))
+                if($knownLabel -and $lookupName -ne [string]$r.Name){ $registry=@(@($registry)+@(Get-YumInstalledSoftwareResearch -Name $lookupName -Publisher $effectivePublisher -Path ([string]$r.Path)) | Sort-Object Score -Descending | Select-Object -First 8) }
                 $appx=@(Get-YumAppxResearch -Name ([string]$r.Name) -Publisher $effectivePublisher -Path ([string]$r.Path))
                 $winget=Get-YumWinGetResearch -Name ([string]$r.Name) -Publisher $effectivePublisher
+                if($knownLabel -and $lookupName -ne [string]$r.Name){ try{ $w2=Get-YumWinGetResearch -Name $lookupName -Publisher $effectivePublisher; if($null -ne $w2 -and ($null -eq $winget -or [int]$w2.MatchScore -gt [int]$winget.MatchScore)){ $winget=$w2 } }catch{} }
                 $services=@(Get-YumServiceResearch -Name ([string]$r.Name) -Path ([string]$r.Path))
                 $signature=$signatureForKey
                 $fileEvidence=$fileEvidenceForKey
                 $signatureText=''
                 if($null -ne $signature -and -not [string]::IsNullOrWhiteSpace([string]$signature.Signer)){$signatureText=[string]$signature.Signer}
 
-                $placement=Get-YumResearchPlacement -Name ([string]$r.Name) -Path ([string]$r.Path) -Publisher $effectivePublisher -Product $effectiveProduct -Signature $signatureText -Category ([string]$r.Category) -Risk ([string]$r.Risk) -Reason ([string]$r.Reason) -RegistryEvidence $registry -WingetEvidence $winget -AppxEvidence $appx -OnlineEvidence $null -SignatureEvidence $signature -FileEvidence $fileEvidence -ServiceEvidence $services
+                $placement=Get-YumResearchPlacement -Name ([string]$r.Name) -Path ([string]$r.Path) -Publisher $effectivePublisher -Product $effectiveProduct -Signature $signatureText -Category ([string]$r.Category) -Risk ([string]$r.Risk) -Reason ([string]$r.Reason) -RegistryEvidence $registry -WingetEvidence $winget -AppxEvidence $appx -OnlineEvidence $null -SignatureEvidence $signature -FileEvidence $fileEvidence -ServiceEvidence $services -KnownLabel $knownLabel -KnownCategory $knownCategory
 
                 # Stage 2: Review is a research queue, not a terminal classification.
                 # Any non-manual item still in Review receives online corroboration regardless of the normal online cap.
@@ -1296,12 +1317,12 @@ function Invoke-YumResearch {
                     Set-YumResearchStatus -Key $key -Name ([string]$r.Name) -Stage 'Researching Online' -Index $queueIndex -Total $totalRecords -Message 'Local evidence collected; performing web corroboration.'
                     Add-YumResearchHistory -Key $key -Name ([string]$r.Name) -Stage 'Researching Online' -Message 'Performing web corroboration against configured authority sources.'
                     try{Write-YumLog ('ONLINE RESEARCH EXECUTION: item {0}/{1} -> {2} (online slot {3}/{4})' -f $queueIndex,$totalRecords,[string]$r.Name,($onlineCount+1),$onlineLimit)}catch{}
-                    $online=Get-YumOnlineResearch -Name ([string]$r.Name) -Publisher ([string]$r.Publisher) -Product $researchProduct
+                    $online=Get-YumOnlineResearch -Name $lookupName -Publisher ([string]$r.Publisher) -Product $researchProduct
                     if($null -ne $online){$onlineSucceeded=[bool]$online.Success;$onlineError=[string]$online.Error;if($onlineSucceeded){$onlineCount++}}
                     Start-Sleep -Milliseconds 250
                 }
 
-                $placement=Get-YumResearchPlacement -Name ([string]$r.Name) -Path ([string]$r.Path) -Publisher $effectivePublisher -Product $effectiveProduct -Signature $signatureText -Category ([string]$r.Category) -Risk ([string]$r.Risk) -Reason ([string]$r.Reason) -RegistryEvidence $registry -WingetEvidence $winget -AppxEvidence $appx -OnlineEvidence $online -SignatureEvidence $signature -FileEvidence $fileEvidence -ServiceEvidence $services
+                $placement=Get-YumResearchPlacement -Name ([string]$r.Name) -Path ([string]$r.Path) -Publisher $effectivePublisher -Product $effectiveProduct -Signature $signatureText -Category ([string]$r.Category) -Risk ([string]$r.Risk) -Reason ([string]$r.Reason) -RegistryEvidence $registry -WingetEvidence $winget -AppxEvidence $appx -OnlineEvidence $online -SignatureEvidence $signature -FileEvidence $fileEvidence -ServiceEvidence $services -KnownLabel $knownLabel -KnownCategory $knownCategory
 
                 # Only convert to Unknown when research completed successfully but remained inconclusive.
                 $onlineOperationalError=($onlineWasAttempted -and -not $onlineSucceeded -and -not [string]::IsNullOrWhiteSpace($onlineError))

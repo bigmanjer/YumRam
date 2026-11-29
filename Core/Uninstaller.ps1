@@ -287,6 +287,71 @@ function Get-YumStoreApps {
     }catch{}
     return $out.ToArray()
 }
+function Get-YumUnlistedPrograms {
+    # 5.24.0 (user: "uninstall couldn't find Roblox"; Revo's "forced uninstall"): programs that have a Start menu or
+    # desktop shortcut but no entry in Windows' installed-programs list (portable apps, per-user installers that never
+    # registered or lost their entry - Roblox is a common one). Each becomes a row with Kind='Unlisted' that YUMRAM
+    # removes itself (folder, shortcuts, settings - shown first, folders to the Recycle Bin, registry backed up).
+    param([object[]]$Registered=@())
+    $out=New-Object System.Collections.Generic.List[object]
+    $shell=$null; try{ $shell=New-Object -ComObject WScript.Shell }catch{ return $out.ToArray() }
+    $roots=@(
+        @{Path=(Join-Path $env:LOCALAPPDATA 'Programs');Scope='This account'},
+        @{Path=$env:LOCALAPPDATA;Scope='This account'},
+        @{Path=$env:APPDATA;Scope='This account'},
+        @{Path=$env:ProgramFiles;Scope='All users'},
+        @{Path=${env:ProgramFiles(x86)};Scope='All users'}
+    ) | Where-Object { $_.Path }
+    # Folders that registered programs use: their install folder, uninstaller and icon.
+    $used=New-Object System.Collections.Generic.List[string]
+    foreach($o in @($Registered)){
+        foreach($p in @([string]$o.InstallLocation,[string]$o.DisplayIcon,[string](Split-YumCommandLine -Command ([string]$o.UninstallString)).File)){
+            if($p -and $p.Length -gt 3){ try{ $full=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"'))); if([IO.File]::Exists($full)){ $full=[IO.Path]::GetDirectoryName($full) }; [void]$used.Add($full.TrimEnd('\').ToLowerInvariant()) }catch{} }
+        }
+    }
+    $menus=@((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),[Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and [IO.Directory]::Exists($_) }
+    $byFolder=@{}
+    foreach($m in $menus){
+        $links=@(); try{ $links=[IO.Directory]::GetFiles($m,'*.lnk',[IO.SearchOption]::AllDirectories) }catch{}
+        foreach($lnk in $links){
+            try{
+                $target=[string]$shell.CreateShortcut($lnk).TargetPath
+                if(-not $target -or $target -notmatch '(?i)\.exe$' -or -not [IO.File]::Exists($target)){ continue }
+                $t=([IO.Path]::GetFullPath($target)).ToLowerInvariant()
+                if($t.StartsWith(($env:windir).ToLowerInvariant()+'\') -or $t -match '\\windowsapps\\'){ continue }
+                $root=$roots | Where-Object { $t.StartsWith(([string]$_.Path).TrimEnd('\').ToLowerInvariant()+'\') } | Select-Object -First 1
+                if($null -eq $root){ continue }
+                $rest=$t.Substring(([string]$root.Path).TrimEnd('\').Length+1); $first=$rest.Split('\')[0]
+                if(-not $first -or $first -eq 'programs' -or $first -match '^(microsoft|windows|internet explorer|temp|packages|common files|windowsapps|yumram|wsl|reference assemblies|msbuild|dotnet|modifiablewindowsapps)' -or $script:YumUninstallNeverNames -contains $first){ continue }
+                $folder=Join-Path ([string]$root.Path).TrimEnd('\') $first; $low=$folder.ToLowerInvariant()
+                $isUsed=$false; foreach($u in $used){ if($u -eq $low -or $u.StartsWith($low+'\') -or $low.StartsWith($u+'\')){ $isUsed=$true; break } }
+                if($isUsed){ continue }
+                $name=[IO.Path]::GetFileNameWithoutExtension($lnk)
+                if($name -match '(?i)^(uninstall|remove|readme|help|manual|website|license)\b|\buninstall\b'){ continue }
+                if(-not $byFolder.ContainsKey($low)){ $byFolder[$low]=@{Folder=$folder;Scope=$root.Scope;Names=New-Object System.Collections.Generic.List[string];Exe=$target} }
+                [void]$byFolder[$low].Names.Add($name)
+            }catch{}
+        }
+    }
+    foreach($e in $byFolder.Values){
+        try{
+            $name=@($e.Names | Sort-Object Length | Select-Object -First 1)[0]
+            $vi=$null; try{ $vi=[Diagnostics.FileVersionInfo]::GetVersionInfo([string]$e.Exe) }catch{}
+            $pub=if($vi -and $vi.CompanyName){([string]$vi.CompanyName).Trim()}else{''}
+            if($pub -match '^(?i)Microsoft' -and -not ([string]$e.Folder).ToLowerInvariant().StartsWith(([string]$env:LOCALAPPDATA).ToLowerInvariant()+'\')){ continue }   # Windows components in Program Files
+            $ver=if($vi -and $vi.ProductVersion){([string]$vi.ProductVersion).Trim()}else{''}
+            $date=$null; try{ $date=[IO.Directory]::GetCreationTime([string]$e.Folder) }catch{}
+            $adv=Get-YumProgramAdvice -Name $name -Publisher $pub
+            [void]$out.Add([pscustomobject]@{
+                Kind='Unlisted';Name=$name;Publisher=$pub;Version=$ver;SizeMB=(Get-YumFolderSizeMB -Path ([string]$e.Folder) -MaxFiles 50000);InstallDate=$date;InstallLocation=[string]$e.Folder;DisplayIcon=[string]$e.Exe
+                UninstallString='';QuietUninstallString='';IsMsi=$false;ProductCode='';Scope=$e.Scope;RegistryPath='';RegistryView='';KeyName=''
+                EntryPath='';OtherEntries=@();Broken=$false
+                Advice=$adv.Advice;Why=$(if($adv.Advice -eq 'Careful'){$adv.Why}else{'Not in Windows'' installed-programs list, so Settings > Apps cannot remove it. YUMRAM can: it shows its folder, shortcuts and settings first, puts the files in the Recycle Bin and backs up registry keys.'});PackageFullName=''})
+        }catch{}
+    }
+    return $out.ToArray()
+}
+
 function Split-YumCommandLine {
     # "C:\Program Files\X\uninst.exe" /S  -> exe + args; also unquoted paths with spaces (find the .exe).
     param([string]$Command)
@@ -312,6 +377,7 @@ function Test-YumProgramStillInstalled {
     param($Program)
     try{
         if([string]$Program.Kind -eq 'Store'){ return $null -ne (Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { $_.PackageFullName -eq [string]$Program.PackageFullName } | Select-Object -First 1) }
+        if([string]$Program.Kind -eq 'Unlisted'){ return [IO.Directory]::Exists([string]$Program.InstallLocation) }
         $parts=([string]$Program.RegistryPath).Split('\',2)
         $hive=if($parts[0] -eq 'HKLM'){[Microsoft.Win32.RegistryHive]::LocalMachine}else{[Microsoft.Win32.RegistryHive]::CurrentUser}
         $view=if([string]$Program.RegistryView){[Microsoft.Win32.RegistryView][string]$Program.RegistryView}else{[Microsoft.Win32.RegistryView]::Default}
@@ -334,6 +400,7 @@ function Start-YumProgramUninstall {
         [void]$ps.AddScript({ param($Full) Remove-AppxPackage -Package $Full -ErrorAction Stop }).AddArgument([string]$Program.PackageFullName)
         return [pscustomobject]@{Started=$true;Process=$null;Job=@{Ps=$ps;Handle=$ps.BeginInvoke()};Reason='Removing the Store app…'}
     }
+    if([string]$Program.Kind -eq 'Unlisted'){ return [pscustomobject]@{Started=$false;Process=$null;Job=$null;Reason='Not in Windows'' list - YUMRAM removes it itself (forced uninstall).'} }
     $cmd=Get-YumUninstallCommand -Program $Program
     if($null -eq $cmd -or [string]::IsNullOrWhiteSpace([string]$cmd.File)){ return [pscustomobject]@{Started=$false;Process=$null;Job=$null;Reason='This program has no uninstaller registered with Windows.'} }
     try{

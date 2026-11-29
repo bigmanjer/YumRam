@@ -57,6 +57,9 @@ function Update-YumBloatSettingsList {
     param([hashtable]$State,[string]$KeepKey='')
     $rows=@(Get-YumWindowsBloatTweakRows | ForEach-Object {
         $_ | Add-Member -NotePropertyName SubTitle -NotePropertyValue $(if($_.Scope -eq 'Machine'){'whole PC • needs administrator'}else{'your account'}) -Force; $_ })
+    # 5.24.0: services that start with Windows for hardware / features this PC does not have (found by the scan).
+    $idle=@($State['IdleTweaks'] | Where-Object { $null -ne $_ })
+    if($idle.Count){ $rows=@($rows+@(Get-YumWindowsBloatTweakRows -Tweaks $idle | ForEach-Object { $_ | Add-Member -NotePropertyName SubTitle -NotePropertyValue 'runs for nothing on this PC • service • needs administrator' -Force; $_ })) }
     $State.Settings=$rows
     $State.Ui.Settings.ItemsSource=$null
     $State.Ui.Settings.ItemsSource=$rows
@@ -81,10 +84,12 @@ function Start-YumBloatScan {
     param([hashtable]$State,[string]$KeepKey='',[string]$Message='')
     $State.Ui.Details.Text='Reading the app list from Windows…'
     $State.KeepKey=$KeepKey;$State.AfterMessage=$Message
-    Start-YumBloatWork -State $State -Work { param($a) Get-YumWindowsBloatApps } -Argument $null -Done {
+    Start-YumBloatWork -State $State -Work { param($a) [pscustomobject]@{Apps=@(Get-YumWindowsBloatApps);Idle=@(Get-YumIdleServiceTweaks)} } -Argument $null -Done {
         param($st,$res)
         $st.Busy=$false
-        Set-YumBloatAppRows -State $st -Rows @($res) -KeepKey ([string]$st.KeepKey)
+        $r=@($res) | Select-Object -Last 1
+        $st.IdleTweaks=if($r -and $null -ne $r.PSObject.Properties['Idle']){ @($r.Idle) }else{ @() }
+        Set-YumBloatAppRows -State $st -Rows $(if($r -and $null -ne $r.PSObject.Properties['Apps']){ @($r.Apps) }else{ @($res) }) -KeepKey ([string]$st.KeepKey)
         Update-YumBloatSettingsList -State $st
         $st.Ui.Details.Text=if($st.AfterMessage){[string]$st.AfterMessage}else{('{0} preinstalled apps from YUMRAM''s list are on this PC  •  {1} ad and tip settings checked  •  {2:T}' -f @($st.Apps).Count,@($st.Settings).Count,(Get-Date))}
         Update-YumBloatButtons -State $st
@@ -120,6 +125,12 @@ function Update-YumBloatExplanation {
         $ui.ExplainUndo.Text=if($it.Undoable){'Yes. YUMRAM saved the original values when it turned this off; Undo puts them back exactly.'}else{'Yes. YUMRAM saves the original values before changing anything, so Undo puts them back exactly.'}
         $ui.ForNewUsers.Visibility='Collapsed'
         $ui.Act.Content='Turn it off';$ui.Act.Visibility=if($it.State -eq 'Off'){'Collapsed'}else{'Visible'}
+        # 5.24.0: a service for hardware this PC lacks - it is set to start only when needed, not turned off.
+        if([string]$it.Tweak.Id -like 'Svc*'){
+            $ui.ExplainSub.Text=('Windows service  •  now: {0}  •  advice: {1}' -f $(if($it.State -eq 'Off'){'starts only when needed'}else{'starts with Windows'}),$it.Suggest)
+            $ui.ExplainEffect.Text=('{0} Windows still starts it the moment a program asks for it. Takes effect: {1}.' -f $(if($it.State -eq 'Off'){'It already starts only when needed.'}else{'It stops starting with Windows.'}),$it.When)
+            $ui.Act.Content='Start only when needed'
+        }
         $ui.Undo.Visibility=if($it.Undoable){'Visible'}else{'Collapsed'}
         $needAdmin=($it.Scope -eq 'Machine' -and -not $admin)
         $ui.Act.IsEnabled=-not $needAdmin -and -not [bool]$State.Busy

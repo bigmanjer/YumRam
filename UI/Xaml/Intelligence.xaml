@@ -90,8 +90,8 @@
       </Grid>
       <TextBlock x:Name="ResultCount" Grid.Column="3" Text="" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="14,0,6,0" MinWidth="80" TextAlignment="Right"/>
       <TextBlock x:Name="ResearchProgress" Grid.Column="3" Text="Ready" Visibility="Collapsed"/>
-      <Button x:Name="RefreshView" Grid.Column="4" Content="↻  Reload" Style="{StaticResource GhostButton}"
-              ToolTip="Reload the saved Intelligence database and merge it with the current scan, without scanning again."/>
+      <Button x:Name="RefreshView" Grid.Column="4" Content="↻  Re-check all" Style="{StaticResource GhostButton}"
+              ToolTip="Scan again and research every item from scratch, ignoring what YUMRAM remembered (Run scan re-uses earlier research, so it is quick). Takes a few minutes."/>
     </Grid>
 
     <!-- List | details -->

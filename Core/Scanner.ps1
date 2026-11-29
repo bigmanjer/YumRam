@@ -220,6 +220,22 @@ function Get-YumScannerProcessRows {
     $rows.ToArray()
 }
 
+function Test-YumPerUserServiceName {
+    # "cbdhsvc_d6506" / "Clipboard User Service_d6506": a per-user instance of a template service (suffix = sign-in id).
+    param([string]$Name,[hashtable]$Known=$null)
+    if([string]$Name -notmatch '^(.+)_([0-9a-f]{4,8})$'){ return $false }
+    $tpl=$Matches[1]
+    if($null -ne $Known -and $Known.Count){ return $Known.ContainsKey($tpl) }
+    return $true
+}
+
+function Get-YumServiceStableName {
+    # The display name without the per-user suffix when the service is such an instance; otherwise unchanged.
+    param([string]$Name,[string]$DisplayName,[hashtable]$Known=$null)
+    if(Test-YumPerUserServiceName -Name $Name -Known $Known){ return ([string]$DisplayName -replace '_[0-9a-f]{4,8}$','') }
+    return $DisplayName
+}
+
 function Get-YumScannerServiceRows {
     param([int]$MaxItems=80,[System.Collections.Generic.List[string]]$ErrorSink=$null)
     $protectedNames=@('EventLog','RpcSs','DcomLaunch','RpcEptMapper','PlugPlay','Power','ProfSvc','SamSs','Schedule','W32Time','Winmgmt','BITS','wuauserv','WinDefend','SecurityHealthService','LanmanWorkstation','LanmanServer','Dhcp','Dnscache','NlaSvc','Netman','AudioSrv','Audiosrv','Spooler','CryptSvc','Winlogon')
@@ -246,7 +262,10 @@ function Get-YumScannerServiceRows {
                 $meta=Get-YumScannerPublisherInfo -Path $exe
                 if($meta.Company){$company=$meta.Company}
             }
-            [void]$rows.Add([pscustomobject]@{Source='Service';Name=[string]$svc.DisplayName;ServiceName=[string]$svc.Name;DisplayName=[string]$svc.DisplayName;StartMode=$startMode;CanStop=[bool]$svc.CanStop;Dependents=$dependents.Count;Path=$path;Publisher=$company;Risk=$risk;Category='Services';Score=$score;Reason=$reason})
+            # 5.24.0: Windows per-user services ("Clipboard User Service_18fc80") get a new suffix every sign-in, so each
+            # session added new records and the old ones stayed in Review forever. Name them after their template.
+            $shown=Get-YumServiceStableName -Name ([string]$svc.Name) -DisplayName ([string]$svc.DisplayName) -Known $cimByName
+            [void]$rows.Add([pscustomobject]@{Source='Service';Name=$shown;ServiceName=[string]$svc.Name;DisplayName=$shown;StartMode=$startMode;CanStop=[bool]$svc.CanStop;Dependents=$dependents.Count;Path=$path;Publisher=$company;Risk=$risk;Category='Services';Score=$score;Reason=$reason})
             try{ if($risk -ne 'Protected' -or $reason -notmatch 'Protected Windows'){ Set-YumScannerKnownApp -Row $rows[$rows.Count-1] -Name ([string]$svc.Name) -Path ([string]$svc.DisplayName) -Publisher ([string]$company) } }catch{}
         } catch { if($serviceErrors.Count -lt 25){[void]$serviceErrors.Add(('Service {0}: {1}' -f $svc.Name,$_.Exception.Message))} }
     }

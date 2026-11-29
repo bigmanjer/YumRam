@@ -9,6 +9,8 @@ function Update-YumHealthView {
     $ui=$State.Ui; $r=$State['Report']
     $rank=@{Bad=0;Warning=1;Info=2;Good=3}
     $rows=@(); if($r){ $rows=@(@($r.Items) | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf(@($r.Items),$_) }}) }
+    # 5.24.0: the speed & latency test's lines come after the health lines (they do not change the score).
+    $speed=@($State['SpeedRows'] | Where-Object { $null -ne $_ }); if($speed.Count){ $rows=@($rows+$speed) }
     $sel=$ui.Items.SelectedItem
     $ui.Items.ItemsSource=$null; $ui.Items.ItemsSource=$rows
     if($null -ne $sel){ $pick=$rows | Where-Object { $_.Name -eq $sel.Name } | Select-Object -First 1; if($pick){ $ui.Items.SelectedItem=$pick } }
@@ -70,6 +72,50 @@ function Start-YumHealthCheck {
     $t.Start()
 }
 
+function Start-YumSpeedTest {
+    # 5.24.0: RAM / CPU cache latency, RAM and graphics-link facts, OCCT - in the background, ~8 s.
+    param([hashtable]$State)
+    if([bool]$State['SpeedBusy']){ return }
+    $ui=$State.Ui; $State.SpeedBusy=$true; $ui.SpeedTest.IsEnabled=$false; $ui.SpeedTest.Content='⏳  Measuring…'
+    $pr=[hashtable]::Synchronized(@{Done=0;Total=6;Step='Starting…'})
+    if(-not [bool]$State['Busy']){ $ui.Status.Text='MEASURING SPEED'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=5 }
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,$Y,$P) foreach($m in 'Core\TypeCache.ps1','Core\Logging.ps1','Core\Benchmark.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; Get-YumSpeedReport -Progress $P }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($pr)
+    $h=$ps.BeginInvoke()
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(300); $t.Tag=@{State=$State;Ps=$ps;Handle=$h;P=$pr}
+    $t.Add_Tick({param($s,$e)
+        $c=$s.Tag; $st=$c.State; $ui=$st.Ui
+        if(-not $c.Handle.IsCompleted){ if(-not [bool]$st['Busy']){ $ui.Bar.Value=[math]::Min(95,100.0*([int]$c.P.Done+0.5)/[int]$c.P.Total); $ui.Detail.Text=('Measuring {0}… (other programs make the numbers a little higher)' -f $c.P.Step) }; return }
+        $s.Stop(); $res=$null
+        try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Speed test failed' -Exception $_.Exception }catch{} }
+        try{ $c.Ps.Dispose() }catch{}
+        $st.SpeedBusy=$false; $ui.SpeedTest.IsEnabled=$true; $ui.SpeedTest.Content='⏱  Speed & latency test'
+        if($null -ne $res){ $st.SpeedRows=@($res.Items); $ui.Details.Text=('Speed test {0:T}: RAM {1:N0} ns • L1 {2:N1} • L2 {3:N1} • L3 {4:N0} ns' -f $res.Checked,$res.RamNs,$res.L1,$res.L2,$res.L3) } else { $ui.Details.Text='The speed test stopped - see the log.' }
+        Update-YumHealthView -State $st
+        try{ $first=@($st.SpeedRows)[0]; if($first){ $ui.Items.SelectedItem=$first; $ui.Items.ScrollIntoView($first) } }catch{}
+    })
+    $t.Start()
+}
+
+function Invoke-YumHealthAction {
+    # A line's button: a YUMRAM page, or (5.24.0) run a program / install one with winget / open a web page.
+    param([hashtable]$State,$Item)
+    $pg=[string]$Item.Page; if(-not $pg){ return }
+    if($pg -like 'run:*'){ Start-Process -FilePath $pg.Substring(4); return }
+    if($pg -like 'url:*'){ Start-Process $pg.Substring(4); return }
+    if($pg -like 'winget:*'){
+        $id=$pg.Substring(7); if($id -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$'){ return }
+        $w=Get-Command winget.exe -ErrorAction SilentlyContinue
+        if(-not $w){ Start-Process 'https://www.ocbase.com/download'; return }
+        $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Install {0} with winget?`n`nwinget downloads the official installer from the publisher. A window shows the progress; Windows may ask for permission." -f [string]$Item.Name.Replace('Stress test: get ','').Replace(' (free)','')),'YUMRAM - Install',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+        if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+        Start-Process -FilePath $w.Source -ArgumentList 'install','--id',$id,'--exact','--accept-package-agreements','--accept-source-agreements'
+        $State.Ui.Details.Text='Installing with winget - when it finishes, run the speed test again to open it from here.'
+        return
+    }
+    Open-YumPage -Key $pg
+}
+
 function Get-YumHealthLastPath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'health-last.json') }
 function Save-YumHealthLast {
     param($Report)
@@ -86,12 +132,13 @@ function Show-YumHealth {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Health.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','Score','ScoreLabel','Status','Detail','Counts','Bar','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Health page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Report=$null;Busy=$false;Progress=$null;Started=(Get-Date)}
+        foreach($n in 'Items','Reload','SpeedTest','Score','ScoreLabel','Status','Detail','Counts','Bar','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Health page control missing: $n" } }
+        $state=@{Window=$window;Ui=$ui;Report=$null;Busy=$false;Progress=$null;Started=(Get-Date);SpeedRows=@();SpeedBusy=$false}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','Act','Close'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','SpeedTest','Act','Close'){ $ui[$c].Tag=$state }
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumHealthExplanation -State $s.Tag }catch{} })
-        $ui.Act.Add_Click({param($s,$e) try{ $i=$s.Tag.Ui.Items.SelectedItem; if($i -and [string]$i.Page){ Open-YumPage -Key ([string]$i.Page) } }catch{} })
+        $ui.Act.Add_Click({param($s,$e) try{ $i=$s.Tag.Ui.Items.SelectedItem; if($i -and [string]$i.Page){ Invoke-YumHealthAction -State $s.Tag -Item $i } }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.SpeedTest.Add_Click({param($s,$e) try{ Start-YumSpeedTest -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
         $ui.Reload.Add_Click({param($s,$e) try{ Start-YumHealthCheck -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Update-YumHealthView -State $state
@@ -122,6 +169,7 @@ function Get-YumNavCounts {
     $c=@{Health=-1;Security=-1;Updates=-1}
     $last=$null; try{ $last=Get-YumHealthLast }catch{}
     if($last){ try{ $c.Health=[int]$last.Bad }catch{}; try{ if($null -ne $last.PSObject.Properties['UpdatesCount']){ $c.Updates=[int]$last.UpdatesCount } }catch{}; try{ if($null -ne $last.PSObject.Properties['SecurityCount']){ $c.Security=[int]$last.SecurityCount } }catch{} }
+    try{ $bg=$script:Yum['UpdatesBg']; if($bg -and [int]$bg.Count -ge 0 -and $null -eq $bg.Handle){ $c.Updates=[int]$bg.Count } }catch{}
     try{ $h=$script:Yum.Pages['Health']; if($h -and $h.Window.Tag -and $h.Window.Tag['Report']){ $c.Health=[int]$h.Window.Tag.Report.Bad } }catch{}
     try{ $u=$script:Yum.Pages['Updates']; if($u -and $u.Window.Tag -and $null -ne $u.Window.Tag['AppsDone'] -and $null -ne $u.Window.Tag['DevicesDone']){ $st=$u.Window.Tag; $c.Updates=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and $_.Action -in 'update','wu' -and [string]$_.StateText -ne 'Updated ✓' }).Count } }catch{}
     try{ $s=$script:Yum.Pages['Security']; if($s -and $s.Window.Tag -and $null -ne $s.Window.Tag['ThreatDone'] -and @($s.Window.Tag.Checks).Count){ $st=$s.Window.Tag; $c.Security=@(@($st.Checks)+@($st.Threats)+@($st.Net) | Where-Object { $null -ne $_ -and $_.State -in 'Bad','Warning' }).Count+@($st.ClamFound).Count } }catch{}

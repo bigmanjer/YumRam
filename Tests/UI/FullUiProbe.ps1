@@ -16,7 +16,7 @@ $tmp=Join-Path $env:TEMP ('yum-full-'+[guid]::NewGuid().ToString('N'));New-Item 
 Get-ChildItem $Root -Filter *.json | Copy-Item -Destination $tmp
 $script:Yum.ConfigDirectory=$tmp;$script:Yum.ConfigFile=(Join-Path $tmp 'config.json');$script:Yum.Config.LogFileName=(Join-Path $tmp 'probe.log')
 $script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false
-$script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0;$script:WaitL=0
+$script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0;$script:WaitL=0;$script:WaitS2=0;$script:WaitT2=0;$script:WaitU2=0;$script:WaitB2=0;$script:WaitR2=0
 function Check([bool]$c,[string]$m){ if($c){$script:R.Add("PASS  $m")}else{$script:R.Add("FAIL  $m");$script:Fails++} }
 function Note([string]$m){ $script:R.Add("      $m") }
 function Click($b){ $b.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent))) }
@@ -149,6 +149,14 @@ $script:Steps=@(
  { $st=(PW 'Health').Tag; Update-YumPageBusyUi; if($st -and [bool]$st.Busy){ if($script:WaitH -eq 0){ Check ($st.Ui.Bar.Visibility -eq 'Visible' -and $script:Yum.Ui.PageBusyBar.Visibility -eq 'Collapsed') 'Health check running: its own bar, no second bar on top'; Shot 'p-health-busy' }; if($script:WaitH++ -lt 150){ $script:I-- } } },
  { $st=(PW 'Health').Tag; $r=$st.Report; Check ($null -ne $r -and $st.Ui.Score.Text -match '^\d+$' -and @($st.Ui.Items.ItemsSource).Count -ge 8) ("Health check: score {0} ({1}), {2} lines" -f $st.Ui.Score.Text,$st.Ui.ScoreLabel.Text,@($st.Ui.Items.ItemsSource).Count)
    $row=@($st.Ui.Items.ItemsSource | Where-Object { $_.Page }) | Select-Object -First 1; if($row){ $st.Ui.Items.SelectedItem=$row; Check ($st.Ui.Act.Visibility -eq 'Visible' -and [string]$st.Ui.Act.Content -match '^Open ') ("Line explained with '{0}'" -f $st.Ui.Act.Content) }; Shot 'p-health' },
+ # 5.24.0 speed & latency test (user: "show RAM latency, same with CPU and GPU"; "incorporate OCCT").
+ { $st=(PW 'Health').Tag; Check ($st.Ui.SpeedTest.IsEnabled) 'Speed & latency test button ready'; Start-YumSpeedTest -State $st },
+ { $st=(PW 'Health').Tag; if([bool]$st['SpeedBusy'] -and $script:WaitS2++ -lt 120){ $script:I-- } },
+ { $st=(PW 'Health').Tag; $sp=@($st.SpeedRows); $ram=$sp | Where-Object { $_.Name -match '^RAM latency: \d+ ns' } | Select-Object -First 1; $cpu=$sp | Where-Object { $_.Name -match '^CPU cache latency: L1 [\d.]+ ns' } | Select-Object -First 1; $oc=$sp | Where-Object { $_.Name -match 'OCCT' } | Select-Object -First 1
+   Check ($ram -and $cpu -and $oc -and @($st.Ui.Items.ItemsSource | Where-Object { $_.Area -eq 'Speed' }).Count -ge 3) ("Speed test: {0} | {1}" -f $ram.Name,$cpu.Name)
+   Check ([string]$ram.Text -match 'DDR\d-\d{4}') ("RAM facts: {0}" -f $ram.Text)
+   $st.Ui.Items.SelectedItem=$oc; Check ($st.Ui.Act.Visibility -eq 'Visible' -and [string]$st.Ui.Act.Content -match 'OCCT') ("OCCT button: '{0}'" -f $st.Ui.Act.Content)
+   $st.Ui.Items.SelectedItem=$ram; $st.Ui.Items.ScrollIntoView($ram); Shot 'p-speed' },
  # 5.21.1 the Overview header shows the last health score and opens the page.
  { Go 'Overview' },
  { $script:Yum['LastHealthLink']=[datetime]::MinValue; Update-YumHealthLink; $c=[string]$script:Yum.Ui.HealthLink.Content; Check ($c -match '^✚ Health \d+ · ') ("Overview health link: '{0}'" -f $c); Shot 'p-overview-health' },
@@ -162,13 +170,28 @@ $script:Steps=@(
  { $st=(PW 'DiskCleanup').Tag; if($null -ne $st['TidyPs'] -and $script:WaitL++ -lt 120){ $script:I-- } },
  { $st=(PW 'DiskCleanup').Tag; $rows=@($st.TidyRows); $ef=@($rows | Where-Object { $_.Kind -eq 'Empty folder' }); $bs=@($rows | Where-Object { $_.Kind -eq 'Broken shortcut' })
    Check ($ef.Count -ge 1 -and @($ef | Where-Object { [bool]$_.Selected }).Count -eq 0 -and @($bs | Where-Object { -not [bool]$_.Selected }).Count -eq 0) ("Tidy up: {0} broken shortcuts (ticked), {1} empty folders (not ticked)" -f $bs.Count,$ef.Count); Shot 'p-tidy' },
+ # 5.24.0 File types (TreeSize-style): measure the test folder and group its files by kind.
+ { $st=(PW 'DiskCleanup').Tag; Start-YumDiskUsage -State $st -Path $script:DupDir },
+ { $st=(PW 'DiskCleanup').Tag; if($null -ne $st['Usage'] -and $script:WaitT2++ -lt 60){ $script:I-- } },
+ { $st=(PW 'DiskCleanup').Tag; $tab=$st.Window.FindName('UsageTabs').Items | Where-Object { [string]$_.Header -eq 'File types' } | Select-Object -First 1; if($tab){ $tab.IsSelected=$true }; $k=@($st.Ui.UsageTypes.ItemsSource | Where-Object { $null -ne $_ })
+   Check ($tab -and $k.Count -ge 1 -and [string]$k[0].Name -eq 'Pictures' -and [string]$k[0].SizeText) ("File types: {0} | {1}" -f (($k | ForEach-Object { '{0} {1}' -f $_.Name,$_.SizeText }) -join ', '),$st.Ui.UsageStatus.Text); Shot 'p-filetypes' },
+ # 5.24.0 programs Windows does not list (forced uninstall) and services for missing hardware.
+ { Go 'Uninstaller' }, { }, { },
+ { $st=(PW 'Uninstaller').Tag; if(([bool]$st['StoreLoading'] -or [bool]$st['UnlistedLoading']) -and $script:WaitU2++ -lt 120){ $script:I--; return }; $un=@($st.All | Where-Object { $_.Kind -eq 'Unlisted' }); Note ("Not in Windows' list: {0}" -f (($un | ForEach-Object { '{0} ({1})' -f $_.Name,$_.SizeText }) -join ', '))
+   if($un.Count){ $st.Ui.Items.SelectedItem=$un[0]; $st.Ui.Items.ScrollIntoView($un[0]); Check ([string]$st.Ui.Uninstall.Content -eq 'Remove (forced)…' -and [string]$un[0].SubTitle -match 'not in Windows') ("Forced uninstall offered for {0}" -f $un[0].Name); Shot 'p-unlisted' } else { Check ([string]$st.Ui.Details.Text -match 'Store apps') 'Uninstaller lists desktop + Store (no unlisted programs on this PC)' } },
+ { Go 'WindowsBloat' }, { }, { }, { },
+ { $st=(PW 'WindowsBloat').Tag; if([bool]$st.Busy -and $script:WaitB2++ -lt 80){ $script:I--; return }; $idle=@($st.Settings | Where-Object { [string]$_.SubTitle -match 'runs for nothing' }); Note ("Runs for nothing: {0}" -f (($idle | ForEach-Object Name) -join ', '))
+   Check (@($st.Settings).Count -ge 5) ("Windows bloat settings: {0} ({1} for missing hardware)" -f @($st.Settings).Count,$idle.Count); if($idle.Count){ $st.Focus='Settings'; $st.Ui.Settings.SelectedItem=$idle[0]; $st.Ui.Settings.ScrollIntoView($idle[0]); Shot 'p-idle-services' } },
  { Go 'Intelligence' },
  { }, { },
+ { $st=$script:Yum.IntelligenceWindow.Tag; Check ([string]$st.RefreshView.Content -match 'Re-check all') ("Intelligence second button: '{0}'" -f $st.RefreshView.Content) },
  { $st=$script:Yum.IntelligenceWindow.Tag; foreach($card in 'ALL ITEMS','PROTECTED','RESOLVED','REVIEW','UNKNOWN','CACHED','ERRORS','RESEARCHING'){ try{ Set-YumIntelligenceFilter -State $st -Name $card; Note ("card {0,-12} -> filter '{1}' | {2}" -f $card,[string]$st.Filter.SelectedItem.Content,$st.ResultCount.Text) }catch{ Check $false "card $card : $($_.Exception.Message)" } }; Check $true 'Intelligence: all cards switch the view' },
  { $st=$script:Yum.IntelligenceWindow.Tag; Set-YumIntelligenceFilter -State $st -Name 'ALL ITEMS'; $st.Search.Text='microsoft' },
  { },
  { $st=$script:Yum.IntelligenceWindow.Tag; Check ($st.ResultCount.Text -match '^\d') "Search 'microsoft' -> $($st.ResultCount.Text)"; $st.Search.Text=''; $res=$st.ListView; if(@($res.Items).Count -gt 0){$res.SelectedIndex=0}; Check ($st.SelectedName.Text -ne 'Nothing selected') "Select item -> $($st.SelectedName.Text)"; Check ($st.DecisionCard.IsEnabled) 'Decision card enabled on selection'; Check ($st.SelectedAdvice.Text -in @('Keep','Your call','Turn off is fine','Careful')) "Our advice shown ($($st.SelectedAdvice.Text))"; Shot 'p-intel' },
  # 5.15.2: a running scan is easy to see (simulated busy state - no real scan / online research in the probe).
+ { $st=$script:Yum.IntelligenceWindow.Tag; if([bool]$st['ResearchBusy'] -and $script:WaitR2++ -lt 240){ $script:I--; return } },   # 5.24.0: saved items are researched too - let that real run finish first (and its last progress updates)
+ { }, { }, { }, { },
  { $st=$script:Yum.IntelligenceWindow.Tag; $st.Busy=$true; $st.ActivityStatus.Text='SCANNING SYSTEM'; $st.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…'; $st.ActivityProgress.IsIndeterminate=$true },
  { $st=$script:Yum.IntelligenceWindow.Tag; Check ($st.ActivityPercent.Text -eq 'working…') "Scan strip highlighted ($($st.ActivityPercent.Text))"; $script:Yum['LastSideScanRead']=[datetime]::MinValue; Update-YumSideScanUi; Update-YumPageBusyUi; Check ($script:Yum.Ui.SideScanPanel.Visibility -eq 'Collapsed' -and $script:Yum.Ui.PageBusyBar.Visibility -eq 'Collapsed') 'On the Intelligence page: ONE bar (its own card) - no sidebar bar, no top bar'; Shot 'p-intel-busy'; $st.Busy=$false; $st.ActivityStatus.Text='READY'; $st.ActivityProgress.IsIndeterminate=$false },
  # Settings

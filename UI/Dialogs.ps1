@@ -1430,7 +1430,17 @@ function Show-YumIntelligence {
                 Start-YumIntelligenceScanAsync -State $ctx
             } catch { Write-YumLogException -Context 'Manual Intelligence Scan failed' -Exception $_.Exception; $s.Tag.Summary.Text='Intelligence Scan could not start. Check YUMRAM.log.'; $s.Tag.Busy=$false }
         })
-        $state.RefreshView.Add_Click({param($s,$e)try{if($s.Tag.Busy -or $s.Tag.ResearchBusy){return};[void](Refresh-YumIntelligenceView -State $s.Tag)}catch{Write-YumLogException -Context 'Manual Intelligence view refresh failed' -Exception $_.Exception}})
+        # 5.24.0 (user: "reload button doesn't work and the check is so fast"): Reload only re-read the saved list, so it
+        # looked dead; Run scan re-uses earlier research, so it is quick. This button now re-checks everything for real.
+        $state.RefreshView.Add_Click({param($s,$e)try{
+            $ctx=$s.Tag; if($ctx.Busy -or $ctx.ResearchBusy){ Set-YumFooter 'Intelligence is still working - Re-check all is available when it finishes.'; return }
+            $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,"Re-check every item from scratch?`n`nYUMRAM scans again and researches each program, service and app anew (signatures, files, installed programs, winget, the web), ignoring what it remembered. This takes a few minutes; you can keep using YUMRAM meanwhile.",'YUMRAM - Re-check all',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+            if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+            $ctx.ForceFreshResearch=$true; $ctx.RecheckAll=$true
+            $ctx.Summary.Text='Re-checking everything from scratch - scanning, then researching every item again.'
+            try{$ctx.ActivityStatus.Text='SCANNING SYSTEM';$ctx.ActivityDetail.Text='Collecting processes, services, apps and startup entries…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content='⏳ Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
+            Start-YumIntelligenceScanAsync -State $ctx
+        }catch{ Write-YumLogException -Context 'Intelligence re-check all failed' -Exception $_.Exception; $s.Tag.Busy=$false; $s.Tag.RecheckAll=$false }})
 
         $state.Filter.Add_SelectionChanged({param($s,$e)try{Update-YumIntelligenceList -State $s.Tag -Force}catch{Write-YumLogException -Context 'Intelligence filter failed' -Exception $_.Exception};try{Update-YumIntelligenceCardHighlight -State $s.Tag}catch{}})
         # 5.4: summary cards switch the Show filter; the selected item gets a header; the decision panel
@@ -1677,7 +1687,11 @@ function Get-YumResearchStatusForUi {
                 } catch {}
                 try { Update-YumIntelligenceList -State $State -Force } catch {}
             }
-            if($null -ne $State.ResearchProgress){
+            # 5.24.0: a finished research run's status file is read every half second; it must not paint "RESEARCH COMPLETE
+            # 100 %" over a scan that is running now. While a scan runs (and research does not), the scan owns the strip.
+            $scanOwnsStrip=([bool]$State['Busy'] -and -not [bool]$State['ResearchBusy'])
+            if($null -ne $State.ResearchProgress -and $scanOwnsStrip){ if($stage -eq 'Complete'){ $State.ResearchProgress.Text=('Complete • {0}' -f $message) } }
+            elseif($null -ne $State.ResearchProgress){
                 if($stage -eq 'Complete'){ $State.ResearchProgress.Text=('Complete • {0}' -f $message); try{$State.ActivityStatus.Text='RESEARCH COMPLETE';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=100}catch{} } elseif($stage -eq 'Research Error'){ $State.ResearchProgress.Text=('Research ERROR {0}/{1} • {2} • {3}' -f $index,$total,$name,$message); try{$State.ActivityStatus.Text='RESEARCH ERROR';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=([math]::Min(100,[math]::Max(0,($index / [double][math]::Max(1,$total))*100)))}catch{} }
                 elseif($total -gt 0){ $State.ResearchProgress.Text=('Research {0}/{1} • {2}' -f $index,$total,$stage); try{$State.ActivityStatus.Text=('RESEARCHING {0} OF {1}' -f $index,$total);$State.ActivityDetail.Text=('Now looking at: {0}  —  {1}' -f $name,(Get-YumResearchStageWords -Stage $stage));$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=[math]::Min(100,[math]::Max(0,($index / [double]$total)*100))}catch{} }
                 else { $State.ResearchProgress.Text=('Research • {0}' -f $stage) }
@@ -1819,7 +1833,7 @@ function Start-YumIntelligenceResearchAsync {
     $State.ResearchBusy=$true
     $root=$script:Yum.Root
     $config=$script:Yum.Config
-    $forceFresh=[bool]$State.ForceFreshResearch
+    $forceFresh=[bool]$State.ForceFreshResearch; $State.ForceFreshResearch=$false   # one run only
     $researchRecords=@($Records | Where-Object { $null -ne $_ })
     $runId=[guid]::NewGuid().ToString('N')
     try{Write-YumLog ('Research queue prepared: {0} non-null records.' -f $researchRecords.Count)}catch{}
@@ -2214,6 +2228,12 @@ function Start-YumIntelligenceScanAsync {
                         $savedKey=[string]$saved.Key
                         $savedStable='';try{$savedStable=Get-YumStableIntelligenceKey -Record $saved}catch{}
                         if(((-not [string]::IsNullOrWhiteSpace($savedStable)) -and $liveStableKeys.ContainsKey($savedStable)) -or ((-not [string]::IsNullOrWhiteSpace($savedKey)) -and $liveKeys.ContainsKey($savedKey))){continue}
+                        # 5.24.0: a per-user service instance from an earlier sign-in ("…User Service_18fc80") no longer
+                        # exists; the live scan now lists it once under its stable name. Drop the old copy for good.
+                        if([string]$saved.Source -eq 'Service' -and [string]$saved.Name -match '_[0-9a-f]{4,8}$'){
+                            try{ foreach($dk in @($script:Yum.IntelligenceDb.Keys | Where-Object { [object]::ReferenceEquals($script:Yum.IntelligenceDb[$_],$saved) })){ [void]$script:Yum.IntelligenceDb.Remove($dk) } }catch{}
+                            continue
+                        }
                         try {
                             [void](Ensure-YumIntelligenceRecordSchema -Record $saved)
                             if($null -eq $saved.PSObject.Properties['Memory']){$saved|Add-Member -NotePropertyName Memory -NotePropertyValue '—' -Force}else{$saved.Memory='—'}
@@ -2240,7 +2260,15 @@ function Start-YumIntelligenceScanAsync {
                 }
                 # Build the unresolved queue BEFORE using it in completion UI.
                 # StrictMode otherwise throws here and leaves the visual activity state stuck at SCANNING.
-                $researchInput=@($ctx.State.Data.Records | Where-Object { $null -ne $_ -and ([bool]$_.Live -or [string]$_.ResearchStatus -eq 'Unknown') -and (Test-YumResearchUnresolved -Record $_) })
+                # 5.24.0 (user: "intelligence scan always leaves 5/6 Microsoft items for review"): saved items that are not
+                # running now (a stopped service) were never researched and stayed in Review. Research them too when
+                # their program file still exists.
+                $researchInput=@($ctx.State.Data.Records | Where-Object { $null -ne $_ -and ([bool]$_.Live -or [string]$_.ResearchStatus -eq 'Unknown' -or -not [string]::IsNullOrWhiteSpace((Get-YumResearchExecutablePath -Path ([string]$_.Path)))) -and (Test-YumResearchUnresolved -Record $_) })
+                # Re-check all: every live item that the user did not file by hand, not only the unresolved ones.
+                if([bool]$ctx.State['RecheckAll']){
+                    $ctx.State.RecheckAll=$false
+                    $researchInput=@($ctx.State.Data.Records | Where-Object { $null -ne $_ -and [bool]$_.Live -and -not ($null -ne $_.PSObject.Properties['ManualOverride'] -and [bool]$_.ManualOverride) })
+                }
                 Write-YumLog ('Research queue prepared: {0} unresolved records.' -f $researchInput.Count)
                 Update-YumIntelligenceList -State $ctx.State
                 $ctx.State.LastScan.Text=('Updated {0:HH:mm:ss} — {1} processes, {2} services, {3} apps' -f [datetime]$ctx.State.Data.Timestamp,$ctx.State.Data.ProcessCount,$ctx.State.Data.ServiceCount,$ctx.State.Data.AppCount)

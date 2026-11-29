@@ -1,5 +1,46 @@
 # Changelog
 
+# YUMRAM 5.24.0 — Updates that finish for real, forced uninstall, speed & latency test, file types
+
+Your TODO list this round, plus research into Revo Uninstaller, TreeSize, AIDA64's latency test and OCCT.
+
+- **Program updates finish, or say why** (user: "OpenOffice won't update", "TranslucentTB showed not updated, then
+  gone", "wait for the response before confirming"): OpenOffice failed every time with code 1603 because its
+  installer needs administrator rights and ran without them. Now winget's own result is read and explained in plain
+  words; programs that need administrator rights are retried together behind **one** Windows permission prompt; and a
+  line only says **Updated ✓** after YUMRAM has read the installed version again. Programs whose installer "succeeds"
+  without changing the version are named (they update themselves), and an update that removed the old version but did
+  not install the new one says so.
+- **Update count stays current**: the Updates badge refreshes in the background every 4 hours (read-only, never in a
+  game; `UpdatesAutoCheck=false` turns it off), and coming back to the Updates page re-checks when the list is older
+  than 20 minutes - no more pressing Check again.
+- **Intelligence** (user: "always leaves 5/6 Microsoft items for review", "reload doesn't work", "couldn't research
+  Roblox or VoiceMeeter"): Windows' per-user services ("Clipboard User Service_18fc80") get a new suffix every sign-in,
+  so old copies piled up unresearched - they now have one stable name and old copies are removed; saved items that are
+  not running (a stopped service) are researched too. **Re-check all** replaces Reload and really researches every item
+  from scratch. Research now uses YUMRAM's program guide, so RobloxPlayerBeta, VoiceMeeter and similar files are
+  identified (Roblox as a protected game).
+- **Forced uninstall** (user: "uninstall couldn't find Roblox"; Revo Uninstaller): programs with a Start menu or
+  desktop shortcut but no entry in Windows' installed-programs list are listed as "not in Windows' list". YUMRAM
+  removes them itself - folder, shortcuts and settings, shown first, files to the Recycle Bin, registry backed up.
+  On the test PC it found 966 MB GitHub Desktop had left behind.
+- **BIOS** (users: "BIOS date incorrect", "takes you to the download centre"): Windows' BIOS date was shifted to the
+  day before by the time zone, and a numeric date (06/03 vs 03/06) read as months off. The firmware's own date is
+  shown spelled out ("built 16 Jun 2026"), explained as the build date, and the button opens **this model's BIOS
+  page** (ASUS by model code, Dell and Lenovo by service tag).
+- **Speed & latency test** (Health check; user: "show RAM latency, same with CPU and GPU"): RAM latency and L1/L2/L3
+  cache latency measured with a random pointer chase (like AIDA64), RAM type / speed / channels and its standard CAS
+  latency, and the graphics card's PCIe link (gen and lanes, now and maximum). **OCCT** (user: "incorporate OCCT"):
+  opened when installed, otherwise installed with winget in one click for full stress tests (free, not open source,
+  so not bundled).
+- **File types** (Disk cleanup › What's using my disk; TreeSize-style): every file in the measured folder grouped by
+  kind - videos, pictures, games, installers, programs… - with share bars. No extra disk time.
+- **Runs for nothing** (user: "not bloat, but processes doing nothing"): services that start with Windows for hardware
+  this PC does not have (no printer, Bluetooth, card reader, fingerprint reader, location off…) appear in Windows bloat,
+  where each can be set to start only when needed (exact Undo); the Health check also names windowless background
+  programs that sit idle while holding memory.
+- **Licence**: YUMRAM is free software under the **GNU GPL v3 or later** (LICENSE, a header in every source file, the
+  About page, and the licence in the release zip).
 # YUMRAM 5.23.0 — Hardware health, browser extension audit, tidy up, more app caches
 
 Research this round: BleachBit's open-source cleaner definitions (110 programs), Czkawka (open-source duplicate /

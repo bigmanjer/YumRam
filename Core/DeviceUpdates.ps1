@@ -8,23 +8,29 @@
 # maker's support page.
 
 function Get-YumVendorSupportUrl {
-    param([string]$Manufacturer,[string]$Model)
+    # 5.24.0 (user: "BIOS update brings you to the download centre, not the page for the PC"): straight to this
+    # model's BIOS downloads where the maker has such a page - ASUS by model code (FA706IC -> its BIOS page),
+    # Dell and Lenovo by the PC's service tag / serial number (what their own support tools do).
+    param([string]$Manufacturer,[string]$Model,[string]$Board='',[string]$Serial='')
     $m=[string]$Manufacturer
+    $code=([string]$Board).Trim(); if(-not $code -or $code -match '\s'){ $code=(([string]$Model) -split '[\s_]' | Where-Object { $_ -match '^[A-Z]{1,3}\d{3,4}[A-Z0-9]{0,4}$' } | Select-Object -Last 1) }
+    $sn=([string]$Serial).Trim(); if($sn -match '(?i)to be filled|default|^0+$|^none$' -or $sn -notmatch '^[A-Za-z0-9-]{4,30}$'){ $sn='' }
+    $esc={ param($s) [uri]::EscapeDataString([string]$s) }
     $url=switch -Regex ($m){
-        'ASUS'      {'https://www.asus.com/support/download-center/'}
-        'Dell'      {'https://www.dell.com/support/home/'}
-        'HP|Hewlett'{'https://support.hp.com/drivers'}
-        'Lenovo'    {'https://pcsupport.lenovo.com/'}
-        'Acer'      {'https://www.acer.com/support'}
-        'Micro-Star|MSI'{'https://www.msi.com/support/download'}
-        'Gigabyte'  {'https://www.gigabyte.com/Support'}
-        'ASRock'    {'https://www.asrock.com/support/'}
-        'Microsoft' {'https://support.microsoft.com/surface'}
-        'Samsung'   {'https://www.samsung.com/support/'}
-        'Razer'     {'https://mysupport.razer.com/'}
-        default     {''}
+        'ASUS'      { if($code -and $code -match '^[A-Za-z0-9-]+$'){ 'https://www.asus.com/supportonly/{0}/helpdesk_bios/' -f $code.ToLowerInvariant() }else{ 'https://www.asus.com/support/search-result/?searchType=support&searchKey={0}' -f (& $esc $(if($Board){$Board}else{$Model})) } }
+        'Dell'      { if($sn){ 'https://www.dell.com/support/home/product-support/servicetag/{0}/drivers' -f $sn }else{ 'https://www.dell.com/support/home/' } }
+        'Lenovo'    { if($sn){ 'https://pcsupport.lenovo.com/search?query={0}' -f (& $esc $sn) }else{ 'https://pcsupport.lenovo.com/' } }
+        'HP|Hewlett'{ 'https://support.hp.com/drivers' }
+        'Acer'      { 'https://www.acer.com/support' }
+        'Micro-Star|MSI'{ 'https://www.msi.com/search/{0}' -f (& $esc $(if($Model){$Model}else{$Board})) }
+        'Gigabyte'  { 'https://www.gigabyte.com/Search?kw={0}' -f (& $esc $(if($Board){$Board}else{$Model})) }
+        'ASRock'    { 'https://www.asrock.com/support/index.asp?cat=BIOS' }
+        'Microsoft' { 'https://support.microsoft.com/surface' }
+        'Samsung'   { 'https://www.samsung.com/support/' }
+        'Razer'     { 'https://mysupport.razer.com/' }
+        default     { '' }
     }
-    if(-not $url){ $url='https://duckduckgo.com/?q='+[uri]::EscapeDataString(('{0} {1} BIOS driver download' -f $m,$Model).Trim()) }
+    if(-not $url){ $url='https://duckduckgo.com/?q='+[uri]::EscapeDataString(('{0} {1} BIOS download' -f $m,$Model).Trim()) }
     return $url
 }
 
@@ -38,6 +44,24 @@ function Get-YumGpuVendorUrl {
     }
 }
 
+function ConvertFrom-YumSmbiosDate {
+    # SMBIOS release dates are "MM/DD/YYYY" (old firmware: "MM/DD/YY"). Returns a date, or $null.
+    param([string]$Text)
+    $t=([string]$Text).Trim()
+    foreach($f in 'MM/dd/yyyy','M/d/yyyy','MM/dd/yy','yyyyMMdd'){ $d=[datetime]::MinValue; if([datetime]::TryParseExact($t,$f,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$d)){ return $d.Date } }
+    if($t -match '^(\d{8})\d{6}\.\d+[+-]\d+$'){ return [datetime]::ParseExact($Matches[1],'yyyyMMdd',[Globalization.CultureInfo]::InvariantCulture) }
+    return $null
+}
+
+function Get-YumBiosDate {
+    # The firmware's own date: registry text first, then the raw WMI (DMTF) text - never the time-zone-shifted value.
+    param($Cim=$null)
+    try{ $r=(Get-ItemProperty -LiteralPath 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS' -ErrorAction Stop).BIOSReleaseDate; $d=ConvertFrom-YumSmbiosDate $r; if($d){ return $d } }catch{}
+    try{ $w=Get-WmiObject Win32_BIOS -ErrorAction Stop; $d=ConvertFrom-YumSmbiosDate ([string]$w.ReleaseDate); if($d){ return $d } }catch{}
+    try{ if($Cim -and $Cim.ReleaseDate){ return ([datetime]$Cim.ReleaseDate).ToUniversalTime().Date } }catch{}
+    return $null
+}
+
 function Get-YumFirmwareInfo {
     # BIOS/UEFI version and date, the PC model, and where its maker publishes firmware.
     $b=$null;$cs=$null;$bb=$null
@@ -46,13 +70,16 @@ function Get-YumFirmwareInfo {
     try{ $bb=Get-CimInstance Win32_BaseBoard -ErrorAction Stop }catch{}
     $maker=[string]$cs.Manufacturer; if(-not $maker -or $maker -match 'To be filled|System manufacturer'){ $maker=[string]$bb.Manufacturer }
     $model=[string]$cs.Model; if(-not $model -or $model -match 'To be filled|System Product'){ $model=[string]$bb.Product }
-    $date=$null; try{ $date=[datetime]$b.ReleaseDate }catch{}
-    return [pscustomobject]@{Maker=$maker;Model=$model;Board=[string]$bb.Product;BiosVersion=[string]$b.SMBIOSBIOSVersion;BiosVendor=[string]$b.Manufacturer;BiosDate=$date;SupportUrl=(Get-YumVendorSupportUrl -Manufacturer $maker -Model $model)}
+    # 5.24.0 (user: "BIOS date incorrect"): Win32_BIOS gives UTC midnight, which became the day before in local time;
+    # and a numeric short date (06/03 vs 03/06) read as months off. The firmware's own text (SMBIOS: always
+    # MM/DD/YYYY) is the exact date; it is shown spelled out ("16 Jun 2026").
+    $date=Get-YumBiosDate -Cim $b
+    return [pscustomobject]@{Maker=$maker;Model=$model;Board=[string]$bb.Product;BiosVersion=[string]$b.SMBIOSBIOSVersion;BiosVendor=[string]$b.Manufacturer;BiosDate=$date;SupportUrl=(Get-YumVendorSupportUrl -Manufacturer $maker -Model $model -Board ([string]$bb.Product) -Serial ([string]$b.SerialNumber))}
 }
 
 function Get-YumGraphicsDrivers {
     @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -and $_.Name -notmatch 'Basic Display|Remote|Virtual|Parsec|Meta' } | ForEach-Object {
-        $d=$null; try{ $d=[datetime]$_.DriverDate }catch{}
+        $d=$null; try{ $d=([datetime]$_.DriverDate).ToUniversalTime().Date }catch{}   # 5.24.0: UTC midnight, not the local day before
         [pscustomobject]@{Name=[string]$_.Name;Version=[string]$_.DriverVersion;Date=$d;Url=(Get-YumGpuVendorUrl -Name $_.Name)}
     })
 }
@@ -114,6 +141,138 @@ function Start-YumWuInstall {
     return [pscustomobject]@{Proc=$p;ResultFile=$result}
 }
 
+# 5.24.0 (user: "open office wont update", "TranslucentTB ... attempted 3 times ... showed wasn't updated then gone",
+# "wait for response before confirming completion"). winget's own result code is read and explained, installers that
+# need administrator rights (per-machine MSI: OpenOffice failed with 1603 because it ran without them) are retried
+# together behind one Windows permission prompt, and nothing is marked updated until the installed version is re-read.
+function Get-YumWingetResult {
+    # Turns winget's exit code (+ the installer's own code from its output) into plain words and what to do next.
+    param([int]$Code,[int]$InstallerCode=0)
+    $hex='0x{0:X8}' -f $Code
+    $r=[ordered]@{Code=$Code;Hex=$hex;InstallerCode=$InstallerCode;Ok=$false;Reboot=$false;TryAdmin=$false;Text=''}
+    switch($hex){
+        '0x00000000' { $r.Ok=$true; $r.Text='The installer finished.' }
+        '0x8A150109' { $r.Ok=$true; $r.Reboot=$true; $r.Text='Installed - restart the PC to finish.' }
+        '0x8A15010A' { $r.Reboot=$true; $r.Text='Windows needs a restart before this can install. Restart, then update again.' }
+        '0x8A15010B' { $r.Ok=$true; $r.Reboot=$true; $r.Text='Installed - the installer is restarting the PC.' }
+        { $_ -in '0x8A150101','0x8A150103','0x8A150111' } { $r.Text='The program (or a file of it) is open. Close it - also in the tray - and update again.' }
+        '0x8A150102' { $r.Text='Another installation is running. Wait for it to finish and update again.' }
+        '0x8A150105' { $r.Text='The disk is full. Free some space (Disk cleanup) and update again.' }
+        '0x8A150107' { $r.Text='No internet connection while downloading.' }
+        '0x8A15010C' { $r.Text='The installer was cancelled.' }
+        '0x8A15010D' { $r.Ok=$true; $r.Text='This version is already installed.' }
+        '0x8A15010E' { $r.Text='A newer version is already installed.' }
+        '0x8A15010F' { $r.Text='Blocked by a policy on this PC.' }
+        '0x8A150114' { $r.Text='The maker does not allow updating over the old version - uninstall it, then install the new version.' }
+        '0x8A15002B' { $r.Text='winget has no update that fits this installation (it was probably installed another way). Use the program''s own updater.' }
+        '0x8A150011' { $r.Text='The download did not match the expected file (the maker changed it). Try again later.' }
+        '0x8A150014' { $r.Text='winget no longer finds this program.' }
+        { $_ -in '0x80070005','0x8A150056' } { $r.TryAdmin=$true; $r.Text='Access denied - it needs administrator rights.' }
+        '0x8A150006' {
+            # The installer itself failed; its own code says why. 1603 / 1925 / 1730 / 5 / 740 = it needed administrator rights.
+            $r.TryAdmin=($InstallerCode -in 1603,1925,1730,5,740,1632)
+            $r.Text=switch($InstallerCode){ 1603{'The installer failed (1603) - usually it needs administrator rights or the program is open.'}; 1618{'Another installation is running. Wait and update again.'}; 1638{'Another version is installed in a way this installer cannot replace.'}; 3010{'Installed - restart the PC to finish.'}; default{ if($InstallerCode){'The installer failed (code {0}).' -f $InstallerCode}else{'The installer failed.'} } }
+            if($InstallerCode -eq 3010){ $r.Ok=$true; $r.Reboot=$true }
+        }
+        default { $r.TryAdmin=$true; $r.Text=('winget reported {0}.' -f $hex) }
+    }
+    return [pscustomobject]$r
+}
+
+function Get-YumWingetInstallerCode {
+    # The installer's own exit code, from winget's output ("Installer failed with exit code: 1603").
+    param([string]$Text)
+    $m=[regex]::Match([string]$Text,'(?i)exit code:\s*(-?\d+)')
+    if($m.Success){ return [int]$m.Groups[1].Value }
+    return 0
+}
+
+function Test-YumWingetId { param([string]$Id) return ([string]$Id -match '^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$') }
+
+function Invoke-YumWingetUpgrade {
+    # One "winget upgrade" with its output kept, so the result can be explained. Returns Get-YumWingetResult.
+    param([Parameter(Mandatory=$true)][string]$Winget,[Parameter(Mandatory=$true)][string]$Id)
+    if(-not (Test-YumWingetId $Id)){ return (Get-YumWingetResult -Code 0x8A150014) }
+    $out=Join-Path $env:TEMP ('yumram-winget-{0}.txt' -f [guid]::NewGuid().ToString('N'))
+    try{
+        $p=Start-Process -FilePath $Winget -ArgumentList 'upgrade','--id',$Id,'--exact','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $out
+        $text=''; try{ $text=[IO.File]::ReadAllText($out) }catch{}
+        return (Get-YumWingetResult -Code $p.ExitCode -InstallerCode (Get-YumWingetInstallerCode $text))
+    } finally { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-YumWingetElevatedScript {
+    # Runs as administrator (Windows asks once): the same winget upgrades for the programs that needed it.
+    return @'
+param([string]$Ids,[string]$ResultFile,[string]$Winget)
+$res=@()
+if(-not $Winget -or -not (Test-Path -LiteralPath $Winget)){ $c=Get-Command winget.exe -ErrorAction SilentlyContinue; if($c){ $Winget=$c.Source } }
+if(-not $Winget){ $w=Get-ChildItem "$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1; if($w){ $Winget=$w.FullName } }
+foreach($id in ($Ids -split ',')){
+    if($id -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$'){ continue }
+    $code=-1; $inst=0; $out=Join-Path $env:TEMP ('yumram-winget-{0}.txt' -f [guid]::NewGuid().ToString('N'))
+    try{
+        $p=Start-Process -FilePath $Winget -ArgumentList 'upgrade','--id',$id,'--exact','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $out
+        $code=$p.ExitCode; $m=[regex]::Match([IO.File]::ReadAllText($out),'(?i)exit code:\s*(-?\d+)'); if($m.Success){ $inst=[int]$m.Groups[1].Value }
+    }catch{} finally{ Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
+    $res+=[pscustomobject]@{Id=$id;Code=$code;InstallerCode=$inst}
+}
+(ConvertTo-Json -InputObject @($res) -Depth 3) | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+'@
+}
+
+function Start-YumWingetElevated {
+    # Returns @{Proc;ResultFile}; throws when Windows' permission prompt is refused.
+    param([Parameter(Mandatory=$true)][string[]]$Ids,[string]$Winget='')
+    $ok=@($Ids | Where-Object { Test-YumWingetId $_ }); if(-not $ok.Count){ throw 'No valid program to update.' }
+    $dir=Join-Path $env:TEMP 'YUMRAM-winget'; [void][IO.Directory]::CreateDirectory($dir)
+    $script=Join-Path $dir 'upgrade.ps1'; [IO.File]::WriteAllText($script,(Get-YumWingetElevatedScript),(New-Object Text.UTF8Encoding $true))
+    $result=Join-Path $dir ('result-'+[guid]::NewGuid().ToString('N')+'.json')
+    $a=@('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"{0}"' -f $script),'-Ids',($ok -join ','),'-ResultFile',('"{0}"' -f $result))
+    if($Winget){ $a+=@('-Winget',('"{0}"' -f $Winget)) }
+    $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $a -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop
+    return [pscustomobject]@{Proc=$p;ResultFile=$result}
+}
+
+function Get-YumWingetInstalledVersion {
+    # The installed version winget sees now ("winget list --id X --exact"): '' when it is no longer installed,
+    # $null when winget could not answer.
+    param([Parameter(Mandatory=$true)][string]$Winget,[Parameter(Mandatory=$true)][string]$Id)
+    if(-not (Test-YumWingetId $Id)){ return $null }
+    try{
+        $prev=[Console]::OutputEncoding; [Console]::OutputEncoding=[Text.Encoding]::UTF8
+        $out=@(& $Winget list --id $Id --exact --accept-source-agreements --disable-interactivity 2>$null); [Console]::OutputEncoding=$prev
+        $lines=@($out | ForEach-Object { ([string]$_ -split "`r")[-1] })
+        if(@($lines | Where-Object { $_ -match 'No installed package found' }).Count){ return '' }
+        for($i=0;$i -lt $lines.Count;$i++){
+            if($lines[$i] -notmatch '^\s*Name\s+Id\s+Version'){ continue }
+            $h=$lines[$i]; $cId=$h.IndexOf('Id'); $cVer=$h.IndexOf('Version'); $cNext=@(@($h.IndexOf('Available'),$h.IndexOf('Source')) | Where-Object { $_ -gt $cVer } | Sort-Object) | Select-Object -First 1
+            foreach($l in @($lines | Select-Object -Skip ($i+2))){
+                if($l.Length -le $cVer -or $l.Substring($cId,[math]::Min($cVer,$l.Length)-$cId).Trim() -ne $Id){ continue }
+                return $(if($cNext -and $l.Length -gt $cNext){ $l.Substring($cVer,$cNext-$cVer).Trim() }else{ $l.Substring($cVer).Trim() })
+            }
+        }
+    }catch{}
+    return $null
+}
+
+function Resolve-YumUpdateOutcome {
+    # After the run, the fresh "winget upgrade" list is the proof: a program counts as updated only when the update is
+    # gone from the list AND winget sees a different installed version. $Installed: the version now ('' = no longer
+    # installed, $null = unknown). Returns 'Updated' | 'NotChanged' | 'Failed' | 'Removed'.
+    param($Result,[string]$Id,[string]$OldVersion,[object[]]$Fresh,$Installed=$null)
+    $still=@($Fresh | Where-Object { [string]$_.Id -eq $Id }) | Select-Object -First 1
+    if($null -ne $Installed -and [string]$Installed -eq ''){ return 'Removed' }
+    if($null -eq $still){
+        if($null -ne $Installed -and [string]$Installed -eq $OldVersion){ if($Result -and $Result.Ok){ return 'NotChanged' }; return 'Failed' }
+        if($Result -and -not $Result.Ok -and $null -eq $Installed){ return 'Failed' }
+        return 'Updated'
+    }
+    if([string]$still.Version -ne $OldVersion -and $Result -and $Result.Ok){ return 'Updated' }
+    if($Result -and $Result.Ok){ return 'NotChanged' }
+    return 'Failed'
+}
+
 function New-YumUpdateRow {
     param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice,[string]$Action='',[string]$ActionText='',$Data=$null,[string]$StateText='')
     if(-not $StateText){ $StateText=switch($State){'Good'{'Up to date'};'Warning'{'Update ready'};'Bad'{'Needs update'};default{'Info'}} }
@@ -135,13 +294,13 @@ function ConvertTo-YumDeviceUpdateRows {
     if($Firmware -and $Firmware.BiosVersion){
         $age=if($Firmware.BiosDate){ ((Get-Date)-$Firmware.BiosDate).TotalDays }else{ -1 }
         $st=if($age -gt 730){'Info'}else{'Good'}
-        $when=if($Firmware.BiosDate){ '{0:d} ({1})' -f $Firmware.BiosDate,$(if($age -lt 60){'recent'}elseif($age -lt 365){'{0:N0} months old' -f ($age/30)}else{'{0:N1} years old' -f ($age/365)}) }else{'date unknown'}
-        $rows+=New-YumUpdateRow -Area 'Firmware' -Name ('BIOS / UEFI {0}' -f $Firmware.BiosVersion) -State $st -StateText $(if($st -eq 'Good'){'Recent'}else{'Check maker'}) -Text ('{0} {1}  •  {2}' -f $Firmware.Maker,$Firmware.Model,$when) -Advice ('If Windows Update has a firmware update for this PC it is listed above. Otherwise {0} publishes BIOS updates on its support page (look up "{1}"). Only update the BIOS if the maker lists a fix you need, with the charger plugged in.' -f $(if($Firmware.Maker){$Firmware.Maker}else{'the maker'}),$Firmware.Model) -Action ('open:'+$Firmware.SupportUrl) -ActionText ('Open {0} support ›' -f $(if($Firmware.Maker -match 'ASUS'){'ASUS'}elseif($Firmware.Maker){($Firmware.Maker -split '\s')[0]}else{'maker'})) -Data $Firmware
+        $when=if($Firmware.BiosDate){ 'built {0} ({1})' -f $Firmware.BiosDate.ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture),$(if($age -lt 60){'recent'}elseif($age -lt 365){'{0:N0} months old' -f ($age/30)}else{'{0:N1} years old' -f ($age/365)}) }else{'date unknown'}
+        $rows+=New-YumUpdateRow -Area 'Firmware' -Name ('BIOS / UEFI {0}' -f $Firmware.BiosVersion) -State $st -StateText $(if($st -eq 'Good'){'Recent'}else{'Check maker'}) -Text ('{0} {1}  •  {2}' -f $Firmware.Maker,$Firmware.Model,$when) -Advice ('If Windows Update has a firmware update for this PC it is listed above. Otherwise {0} publishes BIOS updates on this model''s support page - the button opens it. The date here is the firmware''s build date; the maker''s site often lists a release date a few weeks or months later for the same version, so compare the version number ({2}). Only update the BIOS if the maker lists a fix you need, with the charger plugged in.' -f $(if($Firmware.Maker){$Firmware.Maker}else{'the maker'}),$Firmware.Model,$Firmware.BiosVersion) -Action ('open:'+$Firmware.SupportUrl) -ActionText ('Open {0} support ›' -f $(if($Firmware.Maker -match 'ASUS'){'ASUS'}elseif($Firmware.Maker){($Firmware.Maker -split '\s')[0]}else{'maker'})) -Data $Firmware
     }
     foreach($g in @($Gpus)){
         $age=if($g.Date){ ((Get-Date)-$g.Date).TotalDays }else{ -1 }
         $st=if($age -gt 365){'Info'}else{'Good'}
-        $rows+=New-YumUpdateRow -Area 'Driver' -Name ('Graphics: {0}' -f $g.Name) -State $st -StateText $(if($st -eq 'Good'){'Recent'}else{'Check maker'}) -Text ('driver {0}{1}' -f $g.Version,$(if($g.Date){'  •  {0:d}' -f $g.Date}else{''})) -Advice 'Game-ready graphics drivers come from the chip maker''s own site or app first, Windows Update later. New games often need a newer driver; if everything runs fine there is no rush.' -Action $(if($g.Url){'open:'+$g.Url}else{''}) -ActionText 'Open driver download page ›' -Data $g
+        $rows+=New-YumUpdateRow -Area 'Driver' -Name ('Graphics: {0}' -f $g.Name) -State $st -StateText $(if($st -eq 'Good'){'Recent'}else{'Check maker'}) -Text ('driver {0}{1}' -f $g.Version,$(if($g.Date){'  •  {0}' -f $g.Date.ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture)}else{''})) -Advice 'Game-ready graphics drivers come from the chip maker''s own site or app first, Windows Update later. New games often need a newer driver; if everything runs fine there is no rush.' -Action $(if($g.Url){'open:'+$g.Url}else{''}) -ActionText 'Open driver download page ›' -Data $g
     }
     $win=@($Offers.Items | Where-Object { $_.Kind -eq 'Windows' })
     if($win.Count){

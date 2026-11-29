@@ -353,3 +353,69 @@ function Get-YumWindowsBloatTweakRows {
         [pscustomobject]@{Kind='Setting';Key=('set|'+$t.Id);Tweak=$t;Name=[string]$t.Name;Suggest=[string]$t.Suggest;Why=[string]$t.Why;When=[string]$t.When;Scope=[string]$t.Scope;State=$(if($state -eq 'Done'){'Off'}elseif($state -eq 'Partly'){'Partly off'}else{'On'});Undoable=(Test-YumBloatTweakUndoable -Tweak $t)}
     }
 }
+
+# 5.24.0 (user: "determine not bloat but unneeded or unwanted functions and processes that are doing nothing").
+# (1) Services that start with Windows for hardware or features this PC does not have (no printer, no Bluetooth radio,
+# no smart-card reader, location off...). Each one becomes a Windows bloat "setting": start it only when needed
+# (Manual = Windows still starts it the moment something asks for it), with the original value saved for exact Undo.
+# (2) Background programs with no window that sit idle (almost no CPU since they started) but hold memory.
+function Get-YumPresentDeviceClasses {
+    $c=@{}; try{ foreach($d in @(Get-CimInstance Win32_PnPEntity -ErrorAction Stop)){ $k=[string]$d.PNPClass; if($k){ $c[$k]=1+[int]$c[$k] } } }catch{}
+    return $c
+}
+function Get-YumIdleServiceTweaks {
+    param([hashtable]$Classes=$null)
+    if($null -eq $Classes){ $Classes=Get-YumPresentDeviceClasses }
+    $realPrinters=@(); try{ $realPrinters=@(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { [string]$_.Name -notmatch '(?i)Print to PDF|XPS Document Writer|OneNote|^Fax$|Send To|Snagit|Adobe PDF|PDF' }) }catch{}
+    $locationOff=$false; try{ $locationOff=([string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location' -ErrorAction Stop).Value -eq 'Deny') }catch{}
+    $catalog=@(
+        @{Svc='Spooler';Name='Print Spooler - no printer connected';Need=($realPrinters.Count -eq 0);Suggest='Your call';Why='Print Spooler runs all the time for printing, but no real printer is set up on this PC (only Print to PDF / XPS). Set to start only when needed, it still starts by itself when you print - also to PDF.'}
+        @{Svc='Fax';Name='Fax service - no fax modem';Need=(-not $Classes.ContainsKey('Modem'));Suggest='Recommended';Why='Sends and receives faxes through a fax modem; this PC has none.'}
+        @{Svc='bthserv';Name='Bluetooth service - no Bluetooth on this PC';Need=(-not $Classes.ContainsKey('Bluetooth'));Suggest='Recommended';Why='Looks after Bluetooth devices; this PC has no Bluetooth radio.'}
+        @{Svc='SCardSvr';Name='Smart card service - no card reader';Need=(-not $Classes.ContainsKey('SmartCardReader'));Suggest='Recommended';Why='Reads smart cards (work or ID cards) through a card reader; none is connected.'}
+        @{Svc='ScDeviceEnum';Name='Smart card device enumeration - no card reader';Need=(-not $Classes.ContainsKey('SmartCardReader'));Suggest='Recommended';Why='Finds smart-card readers; none is connected.'}
+        @{Svc='WbioSrvc';Name='Biometric service - no fingerprint reader or face camera';Need=(-not $Classes.ContainsKey('Biometric'));Suggest='Your call';Why='Runs fingerprint readers and Windows Hello face cameras; this PC has neither.'}
+        @{Svc='SensrSvc';Name='Sensor monitoring - no sensors';Need=(-not $Classes.ContainsKey('Sensor'));Suggest='Your call';Why='Reads light and motion sensors (auto-brightness, rotation); this PC reports none.'}
+        @{Svc='lfsvc';Name='Geolocation service - location is turned off';Need=$locationOff;Suggest='Recommended';Why='Gives apps your location, but location is turned off in Windows settings.'}
+        @{Svc='WMPNetworkSvc';Name='Windows Media Player network sharing';Need=$true;Suggest='Recommended';Why='Shares your Windows Media Player library with other devices on the network - rarely used.'}
+        @{Svc='RemoteRegistry';Name='Remote Registry';Need=$true;Suggest='Recommended';Why='Lets other computers on the network change this PC''s settings. Not needed at home, and safer off.'}
+        @{Svc='MapsBroker';Name='Downloaded Maps Manager';Need=$true;Suggest='Recommended';Why='Keeps offline maps for the Maps app up to date. Starts with Windows even if you never use offline maps.'}
+    )
+    $out=@()
+    foreach($c in $catalog){
+        if(-not $c.Need){ continue }
+        $path='SYSTEM\CurrentControlSet\Services\'+$c.Svc
+        $start=$null; try{ $k=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path); if($null -eq $k){ continue }; try{ $start=$k.GetValue('Start',$null) }finally{ $k.Close() } }catch{ continue }
+        $id='Svc'+$c.Svc
+        $tw=@{Id=$id;Name=$c.Name;Scope='Machine';Suggest=$c.Suggest;When='Next restart (it keeps running until then)';Why=($c.Why+' Nothing is removed; Undo puts it back.');Values=@(@{Path=$path;Name='Start';Value=3})}
+        # Listed while it starts with Windows (Automatic), or when YUMRAM changed it (so Undo stays available).
+        if([int]$start -eq 2 -or (Test-YumBloatTweakUndoable -Tweak $tw)){ $out+=$tw }
+    }
+    return $out
+}
+function Get-YumIdleProcesses {
+    # Programs (grouped by name) with no window, running 30+ minutes, under 0.1 % CPU on average, 15 MB+ memory.
+    param([int]$MinMinutes=30,[double]$MaxCpuPct=0.1,[int]$MinMB=15)
+    $now=Get-Date; $groups=@{}
+    $skip='^(?i)(svchost|msedgewebview2|runtimebroker|dllhost|conhost|taskhostw|backgroundtaskhost|searchhost|ctfmon|sihost|smartscreen|securityhealth\w*|msmpeng|nissrv|powershell|pwsh|yumram\w*|claude)$'
+    foreach($p in @(Get-Process -ErrorAction SilentlyContinue)){
+        try{
+            if($p.Id -le 4 -or $p.ProcessName -match $skip){ continue }
+            $path=[string]$p.Path; if(-not $path -or $path.StartsWith($env:windir,[StringComparison]::OrdinalIgnoreCase)){ continue }
+            $n=$p.ProcessName.ToLowerInvariant()
+            if(-not $groups.ContainsKey($n)){ $groups[$n]=@{Name=$p.ProcessName;Path=$path;Company=$(try{[string]$p.Company}catch{''});Window=$false;Cpu=0.0;Age=0.0;Bytes=[int64]0;Count=0} }
+            $g=$groups[$n]; $g.Count++
+            if($p.MainWindowHandle -ne [IntPtr]::Zero){ $g.Window=$true }
+            $g.Bytes+=[int64]$p.WorkingSet64; $g.Cpu+=$p.TotalProcessorTime.TotalSeconds; $g.Age=[math]::Max($g.Age,($now-$p.StartTime).TotalSeconds)
+        }catch{}
+    }
+    $out=@()
+    foreach($g in $groups.Values){
+        if($g.Window -or $g.Age -lt $MinMinutes*60){ continue }
+        $pct=100*$g.Cpu/[math]::Max(1,$g.Age); $mb=[math]::Round($g.Bytes/1MB)
+        if($pct -ge $MaxCpuPct -or $mb -lt $MinMB){ continue }
+        $label=$g.Name; try{ if(Get-Command Get-YumKnownApp -ErrorAction SilentlyContinue){ $k=Get-YumKnownApp -Name $g.Name -Path $g.Path -Publisher $g.Company; if($k){ $label=$k.Label } } }catch{}
+        $out+=[pscustomobject]@{Name=$g.Name;Label=$label;Path=$g.Path;Company=$g.Company;MB=$mb;CpuPct=[math]::Round($pct,3);Hours=[math]::Round($g.Age/3600,1);Processes=$g.Count}
+    }
+    return @($out | Sort-Object MB -Descending)
+}

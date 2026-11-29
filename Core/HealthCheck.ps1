@@ -161,6 +161,16 @@ function Get-YumHealthReport {
         if($a.Count -or $t.Count){ New-YumHealthItem 'Windows' ('{0} preinstalled app{1}, {2} ad setting{3} on' -f $a.Count,$(if($a.Count -eq 1){''}else{'s'}),$t.Count,$(if($t.Count -eq 1){''}else{'s'})) 'Info' ((@($a | ForEach-Object Name)+@($t | ForEach-Object Name) | Select-Object -First 4) -join ', ') 'Remove the apps and turn off the ads in one go on the Windows bloat page - everything can be undone.' 'WindowsBloat' 'Optional' }
         else{ New-YumHealthItem 'Windows' 'No Windows bloat left' 'Good' 'The preinstalled apps and ad settings YUMRAM knows are gone or off.' '' 'WindowsBloat' }
     }
+    # 5.24.0 (user: "not bloat but unneeded processes doing nothing"): services for hardware this PC lacks, and
+    # windowless programs that sit idle while holding memory.
+    & $add 'Idle services and programs' {
+        $sv=@(Get-YumWindowsBloatTweakRows -Tweaks @(Get-YumIdleServiceTweaks) | Where-Object { [string]$_.State -ne 'Off' })
+        $ip=@(Get-YumIdleProcesses)
+        $mb=0; foreach($x in $ip){ $mb+=[int]$x.MB }   # (Measure-Object on an empty list has no Sum under strict mode)
+        if($sv.Count){ New-YumHealthItem 'Windows' ('{0} service{1} run for nothing on this PC' -f $sv.Count,$(if($sv.Count -eq 1){''}else{'s'})) 'Info' (($sv | Select-Object -First 4 | ForEach-Object Name) -join ', ') 'They start with Windows for hardware or features this PC does not have. On the Windows bloat page each can be set to start only when needed - Windows still starts it if something asks, and Undo puts it back.' 'WindowsBloat' 'Optional' -Count $sv.Count }
+        if($ip.Count){ New-YumHealthItem 'Programs' ('{0} background program{1} idle, holding {2:N0} MB' -f $ip.Count,$(if($ip.Count -eq 1){''}else{'s'}),$mb) $(if($mb -ge 500){'Warning'}else{'Info'}) (($ip | Select-Object -First 5 | ForEach-Object { '{0} ({1} MB)' -f $_.Label,$_.MB }) -join ', ') 'No window, and almost no work since they started (under 0.1 % of the processor) - yet they keep their memory. If you do not need them always running, turn off their start with Windows on the Startup apps page, or close them from the tray.' 'Startup' -Count $ip.Count }
+        if(-not $sv.Count -and -not $ip.Count){ New-YumHealthItem 'Windows' 'Nothing runs for nothing' 'Good' 'No services for missing hardware, and no idle background programs holding memory.' }
+    }
     & $add 'Installed programs' {
         $br=@(Get-YumInstalledPrograms | Where-Object { [bool]$_.Broken })
         if($br.Count){ New-YumHealthItem 'Programs' ('{0} broken uninstall entr{1}' -f $br.Count,$(if($br.Count -eq 1){'y'}else{'ies'})) 'Info' (($br | Select-Object -First 3 | ForEach-Object Name) -join ', ') 'The program is gone but its entry stayed in the list. Clean it up on the Uninstall page.' 'Uninstaller' 'Optional' }

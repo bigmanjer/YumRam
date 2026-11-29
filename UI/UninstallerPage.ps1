@@ -8,7 +8,7 @@ function ConvertTo-YumUninstallRow {
     $sub=@()
     if([string]$P.Publisher){ $sub+=[string]$P.Publisher }
     if([string]$P.Version){ $sub+=('version {0}' -f $P.Version) }
-    if([string]$P.Kind -eq 'Store'){ $sub+='Store app' } elseif([string]$P.Scope -eq 'All users'){ $sub+='all users' }
+    if([string]$P.Kind -eq 'Store'){ $sub+='Store app' } elseif([string]$P.Kind -eq 'Unlisted'){ $sub+='not in Windows'' list' } elseif([string]$P.Scope -eq 'All users'){ $sub+='all users' }
     $size=if($null -ne $P.SizeMB -and [double]$P.SizeMB -gt 0){ if([double]$P.SizeMB -ge 1024){'{0:N1} GB' -f ([double]$P.SizeMB/1024)}else{'{0:N0} MB' -f [double]$P.SizeMB} }else{'—'}
     $date=if($null -ne $P.InstallDate){ ([datetime]$P.InstallDate).ToString('yyyy-MM-dd') }else{'—'}
     $P | Add-Member -NotePropertyName SubTitle -NotePropertyValue ($sub -join '  •  ') -Force
@@ -42,13 +42,17 @@ function Update-YumUninstallList {
     $big=@($all | Where-Object { $null -ne $_.SizeMB } | Sort-Object { -[double]$_.SizeMB } | Select-Object -First 1)
     $ui.SumBiggest.Text=if($big.Count){ '{0} ({1})' -f $big[0].Name,(ConvertTo-YumUninstallRow $big[0]).SizeText }else{'--'}
     if($KeepKey){ foreach($r in $rows){ if(('{0}|{1}' -f $r.Name,$r.RegistryPath) -eq $KeepKey){ $ui.Items.SelectedItem=$r; break } } }
-    $stores=@($all | Where-Object { $_.Kind -eq 'Store' }).Count
-    if(-not $State.Busy){ $ui.Details.Text=('{0} desktop programs and {1} Store apps{2} • sizes come from Windows (some programs do not report one) • checked {3:T}' -f ($all.Count-$stores),$stores,$(if($q){(' • {0} match "{1}"' -f $rows.Count,$q)}else{''}),(Get-Date)) }
+    $stores=@($all | Where-Object { $_.Kind -eq 'Store' }).Count; $unl=@($all | Where-Object { $_.Kind -eq 'Unlisted' }).Count
+    $unlText=if($unl){' and {0} not in Windows'' list' -f $unl}else{''}
+    $matchText=if($q){' • {0} match "{1}"' -f $rows.Count,$q}else{''}
+    if(-not $State.Busy){ $ui.Details.Text=('{0} desktop programs, {1} Store apps{2}{3} • sizes come from Windows (some programs do not report one) • checked {4:T}' -f ($all.Count-$stores-$unl),$stores,$unlText,$matchText,(Get-Date)) }
     Update-YumUninstallExplanation -State $State
 }
 
 function Start-YumUninstallLoad {
-    # Desktop programs at once (~0.2 s); Store apps from a background read, then merged in.
+    # Desktop programs at once (~0.2 s); Store apps from a background read, then merged in. 5.24.0: then programs that
+    # Windows does not list (found through their shortcuts; measuring their folders takes a few seconds) from a
+    # second background read, so the Store apps are not held up.
     param([hashtable]$State,[string]$KeepKey='')
     $State.All=@(Get-YumInstalledPrograms | ForEach-Object { ConvertTo-YumUninstallRow $_ })
     Update-YumUninstallList -State $State -KeepKey $KeepKey
@@ -61,8 +65,27 @@ function Start-YumUninstallLoad {
         $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
         $store=@(); try{ $store=@($j.Ps.EndInvoke($j.Handle)) }catch{}; try{$j.Ps.Dispose()}catch{}
         $st=$j.State; $st.StoreLoading=$false
-        $st.All=@(@($st.All | Where-Object { $_.Kind -ne 'Store' })+@($store | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumUninstallRow $_ }))
+        $st.All=@(@($st.All | Where-Object { $_.Kind -notin 'Store','Unlisted' })+@($store | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumUninstallRow $_ }))
         try{ Update-YumUninstallList -State $st -KeepKey ([string]$j.Keep) }catch{}
+        try{ Start-YumUnlistedLoad -State $st -KeepKey ([string]$j.Keep) }catch{}
+    })
+    $t.Start()
+}
+
+function Start-YumUnlistedLoad {
+    param([hashtable]$State,[string]$KeepKey='')
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,$Registered) . (Join-Path $Root 'Core\Uninstaller.ps1'); @(Get-YumUnlistedPrograms -Registered @($Registered)) }).AddArgument([string]$script:Yum.Root).AddArgument(@($State.All))
+    $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State;Keep=$KeepKey}
+    $State.UnlistedLoading=$true
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=$job
+    $t.Add_Tick({param($s,$e)
+        $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
+        $un=@(); try{ $un=@($j.Ps.EndInvoke($j.Handle)) }catch{}; try{$j.Ps.Dispose()}catch{}
+        $st=$j.State; $st.UnlistedLoading=$false
+        $st.All=@(@($st.All | Where-Object { $_.Kind -ne 'Unlisted' })+@($un | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-YumUninstallRow $_ }))
+        $sel=$st.Ui.Items.SelectedItem; $keep=if($sel){ '{0}|{1}' -f $sel.Name,$sel.RegistryPath }else{ [string]$j.Keep }
+        try{ Update-YumUninstallList -State $st -KeepKey $keep }catch{}
     })
     $t.Start()
 }
@@ -94,8 +117,9 @@ function Update-YumUninstallExplanation {
     $isSelf=([string]$p.Name -match '^(?i)YUMRAM')
     $ui.Uninstall.IsEnabled=-not $isSelf
     $broken=($p.PSObject.Properties['Broken'] -and [bool]$p.Broken)
-    $ui.Uninstall.Content=if($broken){'Clean up broken entry…'}else{'Uninstall…'}
-    $ui.Uninstall.ToolTip=if($broken){'The program is already gone. Removes its entry from the list (backed up first) and anything it left behind - you see everything before it is removed.'}elseif($isSelf){'Uninstall YUMRAM from Settings > Apps (YUMRAM cannot remove itself while it runs).'}elseif([string]$p.Kind -eq 'Store'){'Removes this Store app (you can get it back from the Microsoft Store).'}else{'Runs this program''s own uninstaller, then looks for what it left behind.'}
+    $unlisted=([string]$p.Kind -eq 'Unlisted')
+    $ui.Uninstall.Content=if($broken){'Clean up broken entry…'}elseif($unlisted){'Remove (forced)…'}else{'Uninstall…'}
+    $ui.Uninstall.ToolTip=if($unlisted){'Not in Windows'' installed-programs list. YUMRAM finds its folder, shortcuts and settings and shows them before removing anything (files to the Recycle Bin, registry backed up).'}elseif($broken){'The program is already gone. Removes its entry from the list (backed up first) and anything it left behind - you see everything before it is removed.'}elseif($isSelf){'Uninstall YUMRAM from Settings > Apps (YUMRAM cannot remove itself while it runs).'}elseif([string]$p.Kind -eq 'Store'){'Removes this Store app (you can get it back from the Microsoft Store).'}else{'Runs this program''s own uninstaller, then looks for what it left behind.'}
 }
 
 function Set-YumUninstallBusy {
@@ -116,6 +140,15 @@ function Start-YumUninstallFlow {
     # which include the entry itself (backed up to a .reg file before removal). Like Geek's / Revo's forced removal.
     if($p.PSObject.Properties['Broken'] -and [bool]$p.Broken){
         $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("""$($p.Name)"" is already gone - only its entry in the installed-programs list is left ($($p.Why.Split('.')[0]).)`n`nYUMRAM now looks for that entry and anything else it left behind, and shows the list before removing anything. Registry entries are backed up first."),'YUMRAM - Clean up broken entry',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+        if($ans -eq [System.Windows.MessageBoxResult]::OK){ Start-YumLeftoverSearch -State $State -Program $p }
+        return
+    }
+    # 5.24.0: a program Windows does not list has no uninstaller - YUMRAM removes it itself (forced uninstall).
+    if([string]$p.Kind -eq 'Unlisted'){
+        $low=([string]$p.InstallLocation).TrimEnd('\').ToLowerInvariant()
+        $open=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { try{ ([string]$_.Path).ToLowerInvariant().StartsWith($low+'\') }catch{ $false } })
+        if($open.Count){ [void][System.Windows.MessageBox]::Show($script:Yum.Window,("Close ""$($p.Name)"" first - it is running ($((@($open | ForEach-Object { $_.ProcessName } | Select-Object -Unique) -join ', '))). Also check the tray."),'YUMRAM - Remove program',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Information); return }
+        $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Remove ""$($p.Name)""?`n`nIt is not in Windows' installed-programs list, so it has no uninstaller. YUMRAM looks for its folder ($($p.InstallLocation)), shortcuts and settings and shows them before removing anything. Files go to the Recycle Bin; registry keys are backed up."),'YUMRAM - Remove program (forced)',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
         if($ans -eq [System.Windows.MessageBoxResult]::OK){ Start-YumLeftoverSearch -State $State -Program $p }
         return
     }

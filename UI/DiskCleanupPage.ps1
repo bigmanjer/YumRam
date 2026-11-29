@@ -164,7 +164,7 @@ function Start-YumDiskUsage {
     if([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)){ $State.Ui.UsageStatus.Text='That folder does not exist.'; return }
     Stop-YumDiskUsage -State $State
     $State.Ui.UsagePath.Text=$Path
-    $shared=[hashtable]::Synchronized(@{Path=$Path;Items=$null;Top=$null;Done=$false;Cancel=$false;Count=0;Measured=0;Denied=0;Error='';Started=(Get-Date)})
+    $shared=[hashtable]::Synchronized(@{Path=$Path;Items=$null;Top=$null;Done=$false;Cancel=$false;Count=0;Measured=0;Denied=0;Error='';Started=(Get-Date);Types=[hashtable]::Synchronized(@{})})
     $ps=[powershell]::Create()
     [void]$ps.AddScript({
         param($S,[string]$Root)
@@ -180,7 +180,9 @@ function Start-YumDiskUsage {
             }
             # Files directly in the folder (one quick pass, no sub-folders).
             $rootBytes=[int64]0;$rootFiles=[int64]0;$top=New-Object System.Collections.ArrayList
-            try{ foreach($f in [IO.Directory]::GetFiles($path)){ try{ $fi=New-Object IO.FileInfo($f); $rootBytes+=$fi.Length; $rootFiles++; [void]$top.Add(@{Name=$fi.Name;Path=$fi.FullName;Bytes=[int64]$fi.Length;Modified=$fi.LastWriteTime}) }catch{} } }catch{}
+            # 5.24.0: kinds of files (TreeSize-style) - name -> @(bytes, files), filled as folders finish.
+            $addKind={ param([string]$K,[int64]$B,[int64]$N) $cur=$S.Types[$K]; if($null -eq $cur){ $S.Types[$K]=@([int64]$B,[int64]$N) }else{ $S.Types[$K]=@(([int64]$cur[0]+$B),([int64]$cur[1]+$N)) } }
+            try{ foreach($f in [IO.Directory]::GetFiles($path)){ try{ $fi=New-Object IO.FileInfo($f); $rootBytes+=$fi.Length; $rootFiles++; [void]$top.Add(@{Name=$fi.Name;Path=$fi.FullName;Bytes=[int64]$fi.Length;Modified=$fi.LastWriteTime}); & $addKind ([YumDiskWalk]::KindOf($fi.Extension)) ([int64]$fi.Length) 1 }catch{} } }catch{}
             [void]$items.Add(@{Name='(files directly in this folder)';Path=$path;IsFolder=$false;Bytes=$rootBytes;Files=$rootFiles})
             $S.Count=$items.Count-1; $S.Items=$items; $S.Top=$top
             foreach($it in @($items)){
@@ -189,6 +191,7 @@ function Start-YumDiskUsage {
                 try{
                     $u=[YumDiskWalk]::Analyze([string]$it.Path,50)
                     $it.Bytes=[int64]$u.Bytes; $it.Files=[int64]$u.Files; $S.Denied=[int]$S.Denied+[int]$u.Denied
+                    foreach($kv in $u.TypeBytes.GetEnumerator()){ & $addKind ([string]$kv.Key) ([int64]$kv.Value) ([int64]$u.TypeFiles[$kv.Key]) }
                     foreach($tf in @($u.TopFiles)){ [void]$top.Add(@{Name=[string]$tf.Name;Path=[string]$tf.Path;Bytes=[int64]$tf.Bytes;Modified=$tf.Modified}) }
                     if($top.Count -gt 400){ $keep=@($top | Sort-Object { [int64]$_.Bytes } -Descending | Select-Object -First 50); $top.Clear(); foreach($k in $keep){ [void]$top.Add($k) } }
                 }catch{ $it.Bytes=[int64]0 }
@@ -204,7 +207,7 @@ function Start-YumDiskUsage {
         $st=$s.Tag; $u=$st.Usage
         if($null -eq $u){ $s.Stop(); return }
         try{ Show-YumDiskUsageResult -State $st -Shared $u.Shared }catch{}
-        if([bool]$u.Shared.Done){ $s.Stop(); try{$u.Ps.Dispose()}catch{}; $st.Usage=$null; $st.Ui.UsageScan.Content='Scan'; try{ Save-YumDiskUsageResult -Shared $u.Shared }catch{} }
+        if([bool]$u.Shared.Done){ $s.Stop(); try{ Show-YumDiskUsageResult -State $st -Shared $u.Shared }catch{}; try{$u.Ps.Dispose()}catch{}; $st.Usage=$null; $st.Ui.UsageScan.Content='Scan'; try{ Save-YumDiskUsageResult -Shared $u.Shared }catch{} }
     })
     $t.Start()
     try{ Show-YumDiskUsageResult -State $State -Shared $shared }catch{}
@@ -232,6 +235,14 @@ function Show-YumDiskUsageResult {
         [pscustomobject]@{Name=[string]$_.Name;Path=[string]$_.Path;Folder=[IO.Path]::GetDirectoryName([string]$_.Path);Bytes=[int64]$_.Bytes;SizeText=(Format-YumBytes ([int64]$_.Bytes));Modified=$(try{([datetime]$_.Modified).ToString('yyyy-MM-dd')}catch{''})}
     })
     $State.Ui.UsageFiles.ItemsSource=$files
+    # 5.24.0: kinds of files (TreeSize-style "what is it all?").
+    try{
+        $ty=$null; if($Shared -is [hashtable] -and $Shared.ContainsKey('Types')){ $ty=$Shared['Types']; if($ty -is [hashtable]){ $ty=$ty.Clone() } }   # Clone: a locked copy - the scan may still be adding to it elseif($null -ne $Shared.PSObject.Properties['Types']){ $ty=$Shared.Types }
+        $kinds=@(); if($null -ne $ty){ $pairs=if($ty -is [hashtable]){ @($ty.GetEnumerator() | ForEach-Object { ,@([string]$_.Key,[int64]$_.Value[0],[int64]$_.Value[1]) }) }else{ @($ty.PSObject.Properties | ForEach-Object { ,@([string]$_.Name,[int64]$_.Value[0],[int64]$_.Value[1]) }) }
+            $sum=[double]0; foreach($p in $pairs){ $sum+=[double]$p[1] }; $sum=[math]::Max([double]1,$sum)
+            $kinds=@($pairs | Sort-Object { -[int64]$_[1] } | ForEach-Object { [pscustomobject]@{Name=$_[0];Bytes=$_[1];SizeText=(Format-YumBytes $_[1]);FilesText=('{0:N0} files' -f $_[2]);Share=[math]::Round(100*[double]$_[1]/$sum,1);ShareText=('{0:N0}%' -f (100*[double]$_[1]/$sum))} }) }
+        $State.Ui.UsageTypes.ItemsSource=$kinds
+    }catch{ try{ Write-YumLogException -Context 'File types view failed' -Exception $_.Exception }catch{} }
     $secs=[int]((Get-Date)-[datetime]$Shared.Started).TotalSeconds
     $denied=if([int]$Shared.Denied -gt 0){' {0} places Windows keeps private were skipped{1}.' -f $Shared.Denied,$(if(Test-YumIsElevated){''}else{' (run as administrator to include them)'})}else{''}
     $State.Ui.UsageStatus.Text=if($SavedNote){ $SavedNote }
@@ -247,7 +258,8 @@ function Save-YumDiskUsageResult {
     if([bool]$Shared.Cancel){ return }
     $o=[ordered]@{Path=[string]$Shared.Path;Measured=(Get-Date).ToString('o');Count=[int]$Shared.Count;Denied=[int]$Shared.Denied
         Items=@(@($Shared.Items) | ForEach-Object { [ordered]@{Name=[string]$_.Name;Path=[string]$_.Path;IsFolder=[bool]$_.IsFolder;Bytes=[int64]$_.Bytes;Files=[int64]$_.Files} })
-        Top=@(@($Shared.Top) | Sort-Object { [int64]$_.Bytes } -Descending | Select-Object -First 50 | ForEach-Object { [ordered]@{Name=[string]$_.Name;Path=[string]$_.Path;Bytes=[int64]$_.Bytes;Modified=$(try{([datetime]$_.Modified).ToString('o')}catch{''})} })}
+        Top=@(@($Shared.Top) | Sort-Object { [int64]$_.Bytes } -Descending | Select-Object -First 50 | ForEach-Object { [ordered]@{Name=[string]$_.Name;Path=[string]$_.Path;Bytes=[int64]$_.Bytes;Modified=$(try{([datetime]$_.Modified).ToString('o')}catch{''})} })
+        Types=$(try{ $h=[ordered]@{}; foreach($kv in @($Shared['Types'].GetEnumerator())){ $h[[string]$kv.Key]=@([int64]$kv.Value[0],[int64]$kv.Value[1]) }; $h }catch{ [ordered]@{} })}
     [IO.File]::WriteAllText((Get-YumDiskUsageSavePath),($o | ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding $false))
 }
 
@@ -257,7 +269,8 @@ function Restore-YumDiskUsageResult {
     try{
         $f=Get-YumDiskUsageSavePath; if(-not [IO.File]::Exists($f)){ return $false }
         $o=Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
-        $sh=@{Path=[string]$o.Path;Items=@($o.Items | ForEach-Object { @{Name=$_.Name;Path=$_.Path;IsFolder=[bool]$_.IsFolder;Bytes=[int64]$_.Bytes;Files=[int64]$_.Files} });Top=@($o.Top | ForEach-Object { @{Name=$_.Name;Path=$_.Path;Bytes=[int64]$_.Bytes;Modified=$_.Modified} });Done=$true;Cancel=$false;Count=[int]$o.Count;Measured=[int]$o.Count;Denied=[int]$o.Denied;Started=(Get-Date)}
+        $sh=@{Path=[string]$o.Path;Items=@($o.Items | ForEach-Object { @{Name=$_.Name;Path=$_.Path;IsFolder=[bool]$_.IsFolder;Bytes=[int64]$_.Bytes;Files=[int64]$_.Files} });Top=@($o.Top | ForEach-Object { @{Name=$_.Name;Path=$_.Path;Bytes=[int64]$_.Bytes;Modified=$_.Modified} });Done=$true;Cancel=$false;Count=[int]$o.Count;Measured=[int]$o.Count;Denied=[int]$o.Denied;Started=(Get-Date);Types=@{}}
+        try{ if($null -ne $o.PSObject.Properties['Types'] -and $o.Types){ foreach($p in $o.Types.PSObject.Properties){ $sh.Types[[string]$p.Name]=@([int64]$p.Value[0],[int64]$p.Value[1]) } } }catch{}
         $when=[datetime]$o.Measured
         $ago=((Get-Date)-$when); $agoText=if($ago.TotalMinutes -lt 60){'{0:N0} minutes ago' -f [math]::Max(1,$ago.TotalMinutes)}elseif($ago.TotalHours -lt 48){'{0:N0} hours ago' -f $ago.TotalHours}else{'on {0:d MMM}' -f $when}
         $State.Ui.UsagePath.Text=[string]$o.Path
@@ -336,7 +349,7 @@ function Show-YumDiskCleanup {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\DiskCleanup.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'TidyScan','TidyRemove','TidyStatus','TidyList','DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
+        foreach($n in 'UsageTypes','TidyScan','TidyRemove','TidyStatus','TidyList','DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
         $state=@{Window=$window;Ui=$ui;Rows=@();Picked=@{};Busy=$false;Usage=$null;Progress=$null}
         $window.Tag=$state
         foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','DupScan','DupRemove','DupList','TidyScan','TidyRemove','TidyList','Close'){$ui[$c].Tag=$state}

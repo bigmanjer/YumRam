@@ -209,7 +209,7 @@ function Open-YumPage {
             $script:Yum.PendingPage=$null
             if($next -eq 'Overview'){ Set-YumHostContent -Key 'Overview' -Content $null; break }
             $cached=$script:Yum.Pages[$next]
-            if($null -ne $cached -and [bool]$cached.Persistent){ Set-YumHostContent -Key $next -Content $cached.Content; break }
+            if($null -ne $cached -and [bool]$cached.Persistent){ Set-YumHostContent -Key $next -Content $cached.Content; try{ Invoke-YumPageRevisit -Key $next }catch{}; break }
             $isPersistent=($next -in $script:YumPersistentPages)
             Invoke-YumPageFunction -Key $next
             if($isPersistent){ break }

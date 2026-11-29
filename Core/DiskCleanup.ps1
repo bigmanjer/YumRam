@@ -76,7 +76,29 @@ public static class YumDiskWalk {
         return r;
     }
     public sealed class Entry { public string Name; public string Path; public long Bytes; public long Files; public bool IsFolder; public DateTime Modified; }
-    public sealed class Usage { public List<Entry> Folders = new List<Entry>(); public List<Entry> TopFiles = new List<Entry>(); public long Bytes; public long Files; public long Denied; }
+    public sealed class Usage { public List<Entry> Folders = new List<Entry>(); public List<Entry> TopFiles = new List<Entry>(); public long Bytes; public long Files; public long Denied; public Dictionary<string,long> TypeBytes = new Dictionary<string,long>(); public Dictionary<string,long> TypeFiles = new Dictionary<string,long>(); }
+    // 5.24.0 (TreeSize-style "what kind of files"): every measured file is counted under one plain kind.
+    static readonly Dictionary<string,string> Kinds = BuildKinds();
+    static Dictionary<string,string> BuildKinds() {
+        var k = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        Action<string,string> add = (kind, exts) => { foreach (var e in exts.Split(' ')) if (e.Length > 0) k["." + e] = kind; };
+        add("Videos", "mp4 mkv avi mov wmv webm m4v mpg mpeg ts m2ts flv 3gp");
+        add("Pictures", "jpg jpeg png gif bmp webp heic heif tif tiff raw cr2 cr3 nef arw dng psd svg ico");
+        add("Music & audio", "mp3 flac wav m4a aac ogg opus wma aiff");
+        add("Documents", "pdf doc docx xls xlsx ppt pptx odt ods odp rtf txt csv md epub one pst ost");
+        add("Archives & downloads", "zip rar 7z tar gz bz2 xz cab");
+        add("Installers & disk images", "msi msix msixbundle appx iso img vhd vhdx vmdk wim esd");
+        add("Programs", "exe dll sys ocx drv mui");
+        add("Game data", "pak vpk bsa ba2 ucas utoc bundle assets resource bank wem forge pck rpf big dat arc");
+        add("Code & developer", "cs ps1 js ts py java class jar obj pdb lib ilk node map json xml yml yaml h cpp c go rs");
+        return k;
+    }
+    public static string KindOf(string extension) { string kind; return Kinds.TryGetValue(extension ?? "", out kind) ? kind : "Other"; }
+    static void Tally(Usage u, FileInfo f) {
+        string kind; if (!Kinds.TryGetValue(f.Extension ?? "", out kind)) kind = "Other";
+        long v; u.TypeBytes.TryGetValue(kind, out v); u.TypeBytes[kind] = v + f.Length;
+        u.TypeFiles.TryGetValue(kind, out v); u.TypeFiles[kind] = v + 1;
+    }
     // What's using a folder: size of each direct child (recursive) and the biggest files anywhere below.
     public static Usage Analyze(string root, int topFiles) {
         var u = new Usage();
@@ -84,6 +106,7 @@ public static class YumDiskWalk {
         var top = new List<Entry>();
         long minTop = 0;
         Action<FileInfo> consider = (f) => {
+            Tally(u, f);
             if (top.Count < topFiles || f.Length > minTop) {
                 top.Add(new Entry { Name = f.Name, Path = f.FullName, Bytes = f.Length, Files = 1, Modified = f.LastWriteTime });
                 if (top.Count > topFiles * 2) { top.Sort((a, b) => b.Bytes.CompareTo(a.Bytes)); top.RemoveRange(topFiles, top.Count - topFiles); }

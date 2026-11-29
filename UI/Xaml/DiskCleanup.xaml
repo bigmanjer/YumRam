@@ -139,6 +139,22 @@
                   </GridView></ListView.View>
                 </ListView>
               </TabItem>
+              <!-- 5.24.0: TreeSize-style breakdown - what kinds of files fill the folder above. -->
+              <TabItem Header="File types">
+                <ListView x:Name="UsageTypes" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ToolTip="Every file in the folder above, grouped by kind (from its file extension).">
+                  <ListView.View><GridView>
+                    <GridViewColumn Header="Kind" Width="230">
+                      <GridViewColumn.CellTemplate><DataTemplate><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding FilesText}" FontSize="11.5" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DockPanel></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Share" Width="190">
+                      <GridViewColumn.CellTemplate><DataTemplate><DockPanel Width="170"><TextBlock DockPanel.Dock="Right" Text="{Binding ShareText}" FontSize="11.5" Margin="6,0,0,0" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/><ProgressBar Height="8" Maximum="100" Value="{Binding Share, Mode=OneWay}" Foreground="#C4B5FD"/></DockPanel></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Size" Width="100">
+                      <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" FontWeight="SemiBold" HorizontalAlignment="Right"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                  </GridView></ListView.View>
+                </ListView>
+              </TabItem>
               <!-- 5.21.0: duplicate files (true copies: same size, same SHA-256). One copy of each is always kept. -->
               <TabItem Header="Duplicates">
                 <DockPanel>
