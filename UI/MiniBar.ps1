@@ -9,13 +9,15 @@ $script:YumMiniXaml=@'
         Title="YUMRAM mini" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight" ShowActivated="False">
   <Border x:Name="Shell" Background="#F01A1024" BorderBrush="#5B3B7A" BorderThickness="1" CornerRadius="12" Padding="10,7" Cursor="SizeAll"
-          ToolTip="YUMRAM mini bar. Drag to move. Double-click to open YUMRAM.">
+          ToolTip="YUMRAM mini bar. Drag to move, double-click to open YUMRAM, right-click to choose what it shows.">
     <StackPanel Orientation="Horizontal">
       <TextBlock Text="YUM" FontWeight="Bold" Foreground="#C084FC" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12"/>
       <StackPanel x:Name="Stats" Orientation="Horizontal" VerticalAlignment="Center"/>
+      <StackPanel x:Name="Buttons" Orientation="Horizontal" VerticalAlignment="Center">
       <Button x:Name="MiniFree" Content="Free RAM" Margin="10,0,0,0" Padding="9,3" FontSize="11.5" Cursor="Hand" ToolTip="Free RAM now (same as the main button)"/>
       <Button x:Name="MiniOpen" Content="Open" Margin="6,0,0,0" Padding="9,3" FontSize="11.5" Cursor="Hand" ToolTip="Open the full YUMRAM window"/>
       <Button x:Name="MiniHide" Content="–" Margin="6,0,0,0" Padding="8,1" FontSize="13" FontWeight="Bold" Cursor="Hand" ToolTip="Hide to the YUMRAM icon near the clock (it may be under the ^ arrow). Click the icon to bring YUMRAM back."/>
+      </StackPanel>
     </StackPanel>
   </Border>
 </Window>
@@ -48,7 +50,7 @@ function Initialize-YumMiniBar {
     if($null -ne $left -and $null -ne $top -and [double]$left -ge $wa.Left -and [double]$left -lt ($wa.Right-60) -and [double]$top -ge $wa.Top -and [double]$top -lt ($wa.Bottom-30)){ $w.Left=[double]$left; $w.Top=[double]$top }
     else { $w.Left=$wa.Right-560; $w.Top=$wa.Bottom-70 }
     $w.FindName('Shell').Add_MouseLeftButtonDown({ param($s,$e)
-        try{ if($e.ClickCount -ge 2){ Show-YumFromMiniBar; return }; $script:Yum['MiniBar'].Window.DragMove()
+        try{ if($e.ClickCount -ge 2){ Show-YumFromMiniBar; return }; if([bool]$script:Yum.Config['MiniBarLocked']){ return }; $script:Yum['MiniBar'].Window.DragMove()
              Update-YumConfigValue -Name MiniBarLeft -Value ([math]::Round($script:Yum['MiniBar'].Window.Left)); Update-YumConfigValue -Name MiniBarTop -Value ([math]::Round($script:Yum['MiniBar'].Window.Top)) }catch{} })
     $w.FindName('MiniFree').Add_Click({ try{ if(Request-YumMemoryReclaim -Mode Quick){ $script:Yum.TrayReclaimPending=$true; $script:Yum['MiniBar'].Window.FindName('MiniFree').Content='Freeing…' } }catch{ Write-YumLogException -Context 'Mini bar Free RAM failed' -Exception $_.Exception } })
     $w.FindName('MiniOpen').Add_Click({ Show-YumFromMiniBar })
@@ -59,6 +61,8 @@ function Initialize-YumMiniBar {
     $m.Timer=$t
     $w.Add_IsVisibleChanged({ try{ $mb=$script:Yum['MiniBar']; if($mb.Window.IsVisible){ Update-YumMiniBar; $mb.Timer.Start() }else{ $mb.Timer.Stop() } }catch{} })
     $script:Yum['MiniBar']=$m
+    try{ $w.FindName('Shell').ContextMenu=(New-YumMiniBarMenu) }catch{}
+    Set-YumMiniBarLayout
     return $m
 }
 
@@ -100,4 +104,67 @@ function Test-YumMiniBarPreferred { try{ return [bool]$script:Yum.Config['MiniBa
 
 function Close-YumMiniBar {
     try{ $mb=$script:Yum['MiniBar']; if($null -ne $mb){ $mb.Timer.Stop(); $mb.Window.Close(); $script:Yum['MiniBar']=$null } }catch{}
+}
+
+# 5.21.2 (user: "better mini bar"; TrafficMonitor-style): right-click to choose what it shows, hide the buttons for a
+# compact bar, lock it in place and make it see-through. Remembered in the settings.
+$script:YumMiniItems=@(@('Ram','RAM'),@('Cpu','CPU'),@('Gpu','Graphics (GPU)'),@('Disk','Disk'),@('Net','Network speed'))
+
+function Get-YumMiniBarItems {
+    $v=[string]$script:Yum.Config['MiniBarItems']
+    if(-not $v){ return @('Ram','Cpu','Gpu','Disk','Net') }
+    return @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -in 'Ram','Cpu','Gpu','Disk','Net' })
+}
+
+function Set-YumMiniBarLayout {
+    $mb=$script:Yum['MiniBar']; if($null -eq $mb){ return }
+    $on=@(Get-YumMiniBarItems)
+    foreach($k in 'Ram','Cpu','Gpu','Disk','Net'){ $mb[$k].Panel.Visibility=$(if($on -contains $k){'Visible'}else{'Collapsed'}) }
+    $btn=($script:Yum.Config['MiniBarButtons'] -ne $false)
+    $mb.Window.FindName('Buttons').Visibility=$(if($btn){'Visible'}else{'Collapsed'})
+    $op=0.97; try{ if($null -ne $script:Yum.Config['MiniBarOpacity']){ $op=[math]::Min(1.0,[math]::Max(0.4,[double]$script:Yum.Config['MiniBarOpacity'])) } }catch{}
+    $mb.Window.Opacity=$op
+    $mb.Window.FindName('Shell').Cursor=$(if([bool]$script:Yum.Config['MiniBarLocked']){'Arrow'}else{'SizeAll'})
+}
+
+function New-YumMiniBarMenu {
+    $cm=New-Object System.Windows.Controls.ContextMenu
+    $cm.Add_Opened({ param($s,$e) try{ foreach($it in $s.Items){ if($it -is [System.Windows.Controls.MenuItem] -and $it.Tag -is [string]){
+        $tg=[string]$it.Tag
+        if($tg -like 'item:*'){ $it.IsChecked=(@(Get-YumMiniBarItems) -contains $tg.Substring(5)) }
+        elseif($tg -eq 'buttons'){ $it.IsChecked=($script:Yum.Config['MiniBarButtons'] -ne $false) }
+        elseif($tg -eq 'lock'){ $it.IsChecked=[bool]$script:Yum.Config['MiniBarLocked'] }
+        elseif($tg -like 'op:*'){ $cur=0.97; try{ if($null -ne $script:Yum.Config['MiniBarOpacity']){ $cur=[double]$script:Yum.Config['MiniBarOpacity'] } }catch{}; $it.IsChecked=([math]::Abs($cur-[double]$tg.Substring(3)) -lt 0.02) } } } }catch{} })
+    $add={ param([string]$Header,[string]$Tag,[bool]$Checkable) $mi=New-Object System.Windows.Controls.MenuItem; $mi.Header=$Header; $mi.Tag=$Tag; $mi.IsCheckable=$Checkable; $mi.Add_Click({ param($s,$e) try{ Invoke-YumMiniBarMenu -Tag ([string]$s.Tag) }catch{} }); [void]$cm.Items.Add($mi) }
+    foreach($i in $script:YumMiniItems){ & $add ('Show '+$i[1]) ('item:'+$i[0]) $true }
+    [void]$cm.Items.Add((New-Object System.Windows.Controls.Separator))
+    & $add 'Show buttons (Free RAM, Open, hide)' 'buttons' $true
+    & $add 'Lock position' 'lock' $true
+    & $add 'Solid' 'op:0.97' $true
+    & $add 'See-through (85%)' 'op:0.85' $true
+    & $add 'See-through (70%)' 'op:0.7' $true
+    [void]$cm.Items.Add((New-Object System.Windows.Controls.Separator))
+    & $add 'Free RAM now' 'free' $false
+    & $add 'Open YUMRAM' 'open' $false
+    & $add 'Hide to the tray icon' 'hide' $false
+    return $cm
+}
+
+function Invoke-YumMiniBarMenu {
+    param([string]$Tag)
+    $mb=$script:Yum['MiniBar']
+    if($Tag -like 'item:*'){
+        $k=$Tag.Substring(5); $on=@(Get-YumMiniBarItems)
+        $on=@(if($on -contains $k){ @($on | Where-Object { $_ -ne $k }) }else{ @($on)+$k })
+        if(-not $on.Count){ $on=@('Ram') }   # never an empty bar
+        $order=@('Ram','Cpu','Gpu','Disk','Net'); $on=@($order | Where-Object { $on -contains $_ })
+        Update-YumConfigValue -Name MiniBarItems -Value ($on -join ',')
+    }
+    elseif($Tag -eq 'buttons'){ Update-YumConfigValue -Name MiniBarButtons -Value (-not ($script:Yum.Config['MiniBarButtons'] -ne $false)) }
+    elseif($Tag -eq 'lock'){ Update-YumConfigValue -Name MiniBarLocked -Value (-not [bool]$script:Yum.Config['MiniBarLocked']) }
+    elseif($Tag -like 'op:*'){ Update-YumConfigValue -Name MiniBarOpacity -Value ([double]$Tag.Substring(3)) }
+    elseif($Tag -eq 'free'){ if(Request-YumMemoryReclaim -Mode Quick){ $script:Yum.TrayReclaimPending=$true } ; return }
+    elseif($Tag -eq 'open'){ Show-YumFromMiniBar; return }
+    elseif($Tag -eq 'hide'){ if($null -ne $script:Yum.TrayIcon -and $mb){ $mb.Window.Hide() }; return }
+    Set-YumMiniBarLayout
 }

@@ -813,10 +813,12 @@ function Get-YumDonateUrl {
     # 5.21.1: the "Support YUMRAM" link (Config DonateUrl). Only https links to known donation sites are used, so a
     # wrong or tampered setting can never send people somewhere else. '' = no button.
     $u=([string]$script:Yum.Config['DonateUrl']).Trim()
-    if(-not $u){ return '' }
+    # Not set (older settings, or the empty default 5.21.1 shipped with) = YUMRAM's own Donatr page. 'off' hides the button.
+    if(-not $u){ $u='https://donatr.ee/bigmanjer' }
+    if($u -eq 'off'){ return '' }
     try{ $uri=[uri]$u }catch{ return '' }
     if($uri.Scheme -ne 'https'){ return '' }
-    $ok='^(www\.)?(github\.com|ko-fi\.com|buymeacoffee\.com|liberapay\.com|opencollective\.com|paypal\.me|patreon\.com)$'
+    $ok='^(www\.)?(github\.com|donatr\.ee|ko-fi\.com|buymeacoffee\.com|liberapay\.com|opencollective\.com|paypal\.me|patreon\.com)$'
     if($uri.Host -notmatch $ok){ return '' }
     if($uri.Host -match 'github\.com$' -and $uri.AbsolutePath -notmatch '^/sponsors/'){ return '' }
     return $uri.AbsoluteUri

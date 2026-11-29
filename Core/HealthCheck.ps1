@@ -6,10 +6,10 @@
 # Deliberately NOT included: "registry cleaning" - it gives no measurable speed-up and is a known cause of breakage.
 
 function New-YumHealthItem {
-    param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice='',[string]$Page='',[string]$StateText='')
+    param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice='',[string]$Page='',[string]$StateText='',[int]$Count=0)
     if(-not $StateText){ $StateText=switch($State){'Good'{'Good'};'Warning'{'Worth a look'};'Bad'{'Fix this'};default{'Info'}} }
     $pt=if($Page -and (Get-Command Get-YumPageTitle -ErrorAction SilentlyContinue)){ Get-YumPageTitle -Key $Page }else{ $Page }
-    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;StateText=$StateText;Text=$Text;Advice=$Advice;Page=$Page;ActionText=$(if($Page){'Open {0} ›' -f $pt}else{''})}
+    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;StateText=$StateText;Text=$Text;Advice=$Advice;Page=$Page;ActionText=$(if($Page){'Open {0} ›' -f $pt}else{''});Count=$Count}
 }
 
 function Get-YumHealthScore {
@@ -34,13 +34,13 @@ function Get-YumHealthReport {
     $add={ param([string]$Step,[scriptblock]$Do) $checks.Add(@{Step=$Step;Do=$Do}) }
     & $add 'Protection' {
         $c=@(Get-YumSecurityChecks); $bad=@($c | Where-Object { $_.State -eq 'Bad' }); $warn=@($c | Where-Object { $_.State -eq 'Warning' })
-        if($bad.Count){ New-YumHealthItem 'Security' ('{0} protection gap{1}' -f $bad.Count,$(if($bad.Count -eq 1){''}else{'s'})) 'Bad' (($bad | ForEach-Object Name) -join ', ') 'These leave the PC open to attacks. The Security page explains each one and fixes most with one button.' 'Security' }
-        elseif($warn.Count){ New-YumHealthItem 'Security' ('{0} protection setting{1} worth a look' -f $warn.Count,$(if($warn.Count -eq 1){''}else{'s'})) 'Warning' (($warn | ForEach-Object Name) -join ', ') 'Safer if you change them; each one is explained on the Security page.' 'Security' }
+        if($bad.Count){ New-YumHealthItem 'Security' ('{0} protection gap{1}' -f $bad.Count,$(if($bad.Count -eq 1){''}else{'s'})) 'Bad' (($bad | ForEach-Object Name) -join ', ') 'These leave the PC open to attacks. The Security page explains each one and fixes most with one button.' 'Security' -Count $bad.Count }
+        elseif($warn.Count){ New-YumHealthItem 'Security' ('{0} protection setting{1} worth a look' -f $warn.Count,$(if($warn.Count -eq 1){''}else{'s'})) 'Warning' (($warn | ForEach-Object Name) -join ', ') 'Safer if you change them; each one is explained on the Security page.' 'Security' -Count $warn.Count }
         else{ New-YumHealthItem 'Security' 'Protection is on' 'Good' ('{0} checks: antivirus, firewall, administrator prompts and more.' -f $c.Count) '' 'Security' }
     }
     & $add 'Threat check' {
         $f=@(Get-YumThreatFindings | Where-Object { $_.Severity -in 'High','Medium' })
-        if($f.Count){ New-YumHealthItem 'Security' ('{0} suspicious startup item{1}' -f $f.Count,$(if($f.Count -eq 1){''}else{'s'})) $(if(@($f | Where-Object { $_.Severity -eq 'High' }).Count){'Bad'}else{'Warning'}) (($f | Select-Object -First 3 | ForEach-Object { $_.What }) -join ', ') 'Something starts from a place malware likes. Look at it on the Security page and scan it with ClamAV.' 'Security' }
+        if($f.Count){ New-YumHealthItem 'Security' ('{0} suspicious startup item{1}' -f $f.Count,$(if($f.Count -eq 1){''}else{'s'})) $(if(@($f | Where-Object { $_.Severity -eq 'High' }).Count){'Bad'}else{'Warning'}) (($f | Select-Object -First 3 | ForEach-Object { $_.What }) -join ', ') 'Something starts from a place malware likes. Look at it on the Security page and scan it with ClamAV.' 'Security' -Count $f.Count }
         else{ New-YumHealthItem 'Security' 'Nothing suspicious starts with Windows' 'Good' 'Startup entries, tasks, services, the hosts file and browser policies look normal.' '' 'Security' }
     }
     & $add 'ClamAV' {
@@ -57,14 +57,14 @@ function Get-YumHealthReport {
         & $add 'Program updates' {
             $o=Get-YumOutdatedApps
             if(-not $o.Available){ New-YumHealthItem 'Updates' 'Program updates not checked' 'Info' 'winget (App Installer) is not installed.' '' 'Updates' }
-            elseif(@($o.Apps).Count){ New-YumHealthItem 'Updates' ('{0} program update{1} waiting' -f @($o.Apps).Count,$(if(@($o.Apps).Count -eq 1){''}else{'s'})) $(if(@($o.Apps).Count -ge 10){'Bad'}else{'Warning'}) ((@($o.Apps) | Select-Object -First 4 | ForEach-Object Name) -join ', ') 'Old versions are how most attacks get in. Tick them on the Updates page and press Update selected.' 'Updates' }
+            elseif(@($o.Apps).Count){ New-YumHealthItem 'Updates' ('{0} program update{1} waiting' -f @($o.Apps).Count,$(if(@($o.Apps).Count -eq 1){''}else{'s'})) $(if(@($o.Apps).Count -ge 10){'Bad'}else{'Warning'}) ((@($o.Apps) | Select-Object -First 4 | ForEach-Object Name) -join ', ') 'Old versions are how most attacks get in. Tick them on the Updates page and press Update selected.' 'Updates' -Count @($o.Apps).Count }
             else{ New-YumHealthItem 'Updates' 'Programs are up to date' 'Good' 'winget found no newer versions.' '' 'Updates' }
         }
         & $add 'Drivers and firmware' {
             $w=Get-YumWindowsUpdateOffers
             $d=@($w.Items | Where-Object { $_.Kind -in 'Driver','Firmware' })
             if(-not $w.Available){ New-YumHealthItem 'Updates' 'Driver updates not checked' 'Info' ([string]$w.Note) '' 'Updates' }
-            elseif($d.Count){ New-YumHealthItem 'Updates' ('{0} driver / firmware update{1} waiting' -f $d.Count,$(if($d.Count -eq 1){''}else{'s'})) 'Warning' (($d | Select-Object -First 2 | ForEach-Object Title) -join ', ') 'From the hardware makers, through Windows Update. Install the ones you pick on the Updates page.' 'Updates' }
+            elseif($d.Count){ New-YumHealthItem 'Updates' ('{0} driver / firmware update{1} waiting' -f $d.Count,$(if($d.Count -eq 1){''}else{'s'})) 'Warning' (($d | Select-Object -First 2 | ForEach-Object Title) -join ', ') 'From the hardware makers, through Windows Update. Install the ones you pick on the Updates page.' 'Updates' -Count $d.Count }
             else{ New-YumHealthItem 'Updates' 'Drivers are up to date' 'Good' 'Windows Update has no newer drivers or firmware for this PC.' '' 'Updates' }
         }
     }

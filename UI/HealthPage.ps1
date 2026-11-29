@@ -71,7 +71,8 @@ function Start-YumHealthCheck {
 function Get-YumHealthLastPath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'health-last.json') }
 function Save-YumHealthLast {
     param($Report)
-    try{ ([pscustomobject]@{Score=$Report.Score;Label=$Report.Label;Bad=$Report.Bad;Warning=$Report.Warning;Checked=([datetime]$Report.Checked).ToString('o')} | ConvertTo-Json) | Set-Content -LiteralPath (Get-YumHealthLastPath) -Encoding UTF8 }catch{}
+    $upd=0; $sec=0; foreach($i in @($Report.Items)){ try{ if($i.Area -eq 'Updates' -and $i.State -in 'Bad','Warning'){ $upd+=[int]$i.Count }; if($i.Area -in 'Security','Network' -and $i.State -in 'Bad','Warning'){ $sec+=[math]::Max(1,[int]$i.Count) } }catch{} }
+    try{ ([pscustomobject]@{Score=$Report.Score;Label=$Report.Label;Bad=$Report.Bad;Warning=$Report.Warning;UpdatesCount=$upd;SecurityCount=$sec;Checked=([datetime]$Report.Checked).ToString('o')} | ConvertTo-Json) | Set-Content -LiteralPath (Get-YumHealthLastPath) -Encoding UTF8 }catch{}
 }
 function Get-YumHealthLast {
     try{ $p=Get-YumHealthLastPath; if([IO.File]::Exists($p)){ return (Get-Content -LiteralPath $p -Raw | ConvertFrom-Json) } }catch{}
@@ -112,4 +113,30 @@ function Update-YumHealthLink {
     $what=if([int]$h.Bad){'{0} to fix' -f [int]$h.Bad}elseif([int]$h.Warning){'{0} to look at' -f [int]$h.Warning}else{'all good'}
     $b.Content=if($age -gt 7){'✚ Health {0} · checked {1:N0} days ago ›' -f [int]$h.Score,$age}else{'✚ Health {0} · {1} ›' -f [int]$h.Score,$what}
     try{ $b.Foreground=$b.TryFindResource($(if([int]$h.Bad -or $age -gt 7){'Warning'}else{'TextMuted'})) }catch{}
+}
+
+function Get-YumNavCounts {
+    # 5.21.2: what the sidebar badges show - from the open pages when they have checked, else the last health check.
+    $c=@{Health=-1;Security=-1;Updates=-1}
+    $last=$null; try{ $last=Get-YumHealthLast }catch{}
+    if($last){ try{ $c.Health=[int]$last.Bad }catch{}; try{ if($null -ne $last.PSObject.Properties['UpdatesCount']){ $c.Updates=[int]$last.UpdatesCount } }catch{}; try{ if($null -ne $last.PSObject.Properties['SecurityCount']){ $c.Security=[int]$last.SecurityCount } }catch{} }
+    try{ $h=$script:Yum.Pages['Health']; if($h -and $h.Window.Tag -and $h.Window.Tag['Report']){ $c.Health=[int]$h.Window.Tag.Report.Bad } }catch{}
+    try{ $u=$script:Yum.Pages['Updates']; if($u -and $u.Window.Tag -and $null -ne $u.Window.Tag['AppsDone'] -and $null -ne $u.Window.Tag['DevicesDone']){ $st=$u.Window.Tag; $c.Updates=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and $_.Action -in 'update','wu' -and [string]$_.StateText -ne 'Updated ✓' }).Count } }catch{}
+    try{ $s=$script:Yum.Pages['Security']; if($s -and $s.Window.Tag -and $null -ne $s.Window.Tag['ThreatDone'] -and @($s.Window.Tag.Checks).Count){ $st=$s.Window.Tag; $c.Security=@(@($st.Checks)+@($st.Threats)+@($st.Net) | Where-Object { $null -ne $_ -and $_.State -in 'Bad','Warning' }).Count+@($st.ClamFound).Count } }catch{}
+    return $c
+}
+
+function Update-YumNavBadges {
+    $ui=$script:Yum.Ui; if($null -eq $ui -or $null -eq $ui['BadgeUpdates']){ return }
+    if(((Get-Date)-[datetime]$script:Yum['NavBadgeRefresh']).TotalSeconds -lt 3){ return }
+    $script:Yum['NavBadgeRefresh']=Get-Date
+    $c=Get-YumNavCounts; $compact=[bool]$script:Yum['SidebarCompact']
+    foreach($k in 'Health','Security','Updates'){
+        $b=$ui['Badge'+$k]; $tx=$ui['Badge'+$k+'Text']; if($null -eq $b){ continue }
+        $n=[int]$c[$k]
+        if($n -le 0 -or $compact){ if($b.Visibility -ne 'Collapsed'){ $b.Visibility='Collapsed' }; continue }
+        $tx.Text=$(if($n -gt 99){'99+'}else{[string]$n}); $b.Visibility='Visible'
+        try{ $b.Background=$b.TryFindResource($(if($k -eq 'Health'){'Danger'}else{'Accent'})) }catch{}
+        $b.ToolTip=switch($k){ 'Health'{'{0} thing{1} to fix in the last health check' -f $n,$(if($n -eq 1){''}else{'s'})}; 'Security'{'{0} thing{1} to fix or look at' -f $n,$(if($n -eq 1){''}else{'s'})}; default{'{0} update{1} waiting' -f $n,$(if($n -eq 1){''}else{'s'})} }
+    }
 }

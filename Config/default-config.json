@@ -1,6 +1,6 @@
 {
-  "DonateUrl": "",
-  "Version": "5.21.1",
+  "DonateUrl": "https://donatr.ee/bigmanjer",
+  "Version": "5.22.0",
   "TelemetryIntervalSeconds": 0.5,
   "UIRefreshIntervalSeconds": 0.25,
   "GPUIntervalSeconds": 5.0,
@@ -390,7 +390,7 @@
     "GitHub Repository Corroboration",
     "Reddit Community Context"
   ],
-  "ResearchEngineVersion": "5.21.1",
+  "ResearchEngineVersion": "5.22.0",
   "CleanupStepDelayMs": 200,
   "CleanupMaxPassMilliseconds": 750,
   "CleanupMaxTrimMBPerPass": 384,

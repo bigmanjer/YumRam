@@ -1,5 +1,26 @@
 # Changelog
 
+# YUMRAM 5.22.0 — Organized sidebar with badges, a better mini bar, no double bars, donations
+
+- **Sidebar in sections** (user: "organize it better like an expert"): MONITOR (Overview, Health check, What's
+  running, Reclaim Center), CLEAN UP (Disk cleanup, Uninstall programs, Startup apps, Windows bloat), PROTECT
+  (Security, Updates), KNOW YOUR PC (Intelligence) - grouped the way Windows 11's own navigation is. The list scrolls on
+  short windows; the headings hide in the compact (icons-only) sidebar.
+- **Count badges** (like CCleaner's 2026 menu): Health check shows how many things to fix (red), Security how many to fix
+  or look at, Updates how many updates are waiting - from the open pages, or the last health check.
+- **Better mini bar** (user request; like TrafficMonitor): right-click to choose what it shows (RAM, CPU, GPU, disk,
+  network), hide the buttons for a compact numbers-only bar, lock it in place, or make it 85% / 70% see-through. Free
+  RAM, Open and Hide are in the menu too. Remembered in the settings; it never ends up empty.
+- **No double loading bars** (user: "I don't want double loading bars"): on the Intelligence page the sidebar no longer
+  repeats the scan with a second bar - the sidebar line is only for work on a page you are not looking at.
+- **Donations**: YUMRAM's page is donatr.ee/bigmanjer - the **Support YUMRAM** button on the About page, a README
+  section and GitHub's Sponsor button (`.github/FUNDING.yml`). Settings saved with an empty link use this page; `off`
+  hides the button.
+- **Cleaner Overview**: the header shows the Free RAM shortcut only when it works; "the shortcut is used by another
+  program" is shown in Settings instead.
+- Tests: the UI test checks the mini bar menu (items, buttons, see-through, lock, never empty) with pictures of both
+  looks, one bar on the Intelligence page, and the Support button's link.
+
 # YUMRAM 5.21.1 — Health score on the Overview, ready for donations
 
 - **Health score on the Overview**: the header shows the last health check ("✚ Health 75 · 1 to fix ›"), orange when

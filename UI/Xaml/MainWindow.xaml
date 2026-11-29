@@ -104,12 +104,15 @@
         </StackPanel>
 
         <!-- Pages -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel>
+          <!-- 5.21.2: pages grouped like Windows 11's own navigation; count badges like CCleaner's menu -->
+          <TextBlock x:Name="NavHeadMonitor" Text="MONITOR" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,2,0,4"/>
           <Button x:Name="NavOverview" Style="{StaticResource NavButton}" ToolTip="Overview: live RAM and CPU, goal and one-click reclaim (Ctrl+1)" AutomationProperties.Name="Overview">
             <StackPanel Orientation="Horizontal"><TextBlock Text="🏠" Width="24" TextAlignment="Center"/><TextBlock Text="Overview" Margin="10,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="Health" Style="{StaticResource NavButton}" ToolTip="One-click health check: protection, updates, drivers, junk, free space, startup and bloat in one list with a score." AutomationProperties.Name="Health check">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="✚" Width="24" TextAlignment="Center"/><TextBlock Text="Health check" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="✚" Width="24" TextAlignment="Center"/><TextBlock Text="Health check" Margin="10,0,0,0"/><Border x:Name="BadgeHealth" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeHealthText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
           </Button>
           <Button x:Name="Processes" Style="{StaticResource NavButton}" ToolTip="Every program using memory or CPU, explained in plain words. Updates live. (Ctrl+2)" AutomationProperties.Name="What's running">
             <StackPanel Orientation="Horizontal"><TextBlock Text="📊" Width="24" TextAlignment="Center"/><TextBlock Text="What's running" Margin="10,0,0,0"/></StackPanel>
@@ -117,28 +120,32 @@
           <Button x:Name="ReclaimCenter" Style="{StaticResource NavButton}" ToolTip="Run a reclaim and see exactly what was trimmed and what Windows returned. (Ctrl+3)" AutomationProperties.Name="Reclaim Center">
             <StackPanel Orientation="Horizontal"><TextBlock Text="♻" Width="24" TextAlignment="Center"/><TextBlock Text="Reclaim Center" Margin="10,0,0,0"/></StackPanel>
           </Button>
-          <Button x:Name="Startup" Style="{StaticResource NavButton}" ToolTip="Programs that start with Windows: see what they cost in RAM and turn them off safely. (Ctrl+4)" AutomationProperties.Name="Startup apps">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🚀" Width="24" TextAlignment="Center"/><TextBlock Text="Startup apps" Margin="10,0,0,0"/></StackPanel>
-          </Button>
-          <Button x:Name="WindowsBloat" Style="{StaticResource NavButton}" ToolTip="Preinstalled Windows apps and ad, tip and suggestion settings - removed or turned off reversibly. (Ctrl+8)" AutomationProperties.Name="Windows bloat">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🧹" Width="24" TextAlignment="Center"/><TextBlock Text="Windows bloat" Margin="10,0,0,0"/></StackPanel>
-          </Button>
+          <TextBlock x:Name="NavHeadClean" Text="CLEAN UP" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
           <Button x:Name="DiskCleanup" Style="{StaticResource NavButton}" ToolTip="Free disk space: caches and leftovers that rebuild themselves, and what is using your disk. Never your files. (Ctrl+9)" AutomationProperties.Name="Disk cleanup">
             <StackPanel Orientation="Horizontal"><TextBlock Text="💽" Width="24" TextAlignment="Center"/><TextBlock Text="Disk cleanup" Margin="10,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="Uninstaller" Style="{StaticResource NavButton}" ToolTip="Uninstall programs and Store apps, then clean up what they leave behind (Recycle Bin and registry backup, so nothing is lost for good). (Ctrl+0)" AutomationProperties.Name="Uninstall programs">
               <StackPanel Orientation="Horizontal"><TextBlock Text="🗑" Width="24" TextAlignment="Center"/><TextBlock Text="Uninstall programs" Margin="10,0,0,0"/></StackPanel>
             </Button>
-            <Button x:Name="Security" Style="{StaticResource NavButton}" ToolTip="Is this PC protected? Any antivirus and VPN, a threat check of the places malware hides, and apps with updates waiting." AutomationProperties.Name="Security">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="🛡" Width="24" TextAlignment="Center"/><TextBlock Text="Security" Margin="10,0,0,0"/></StackPanel>
+          <Button x:Name="Startup" Style="{StaticResource NavButton}" ToolTip="Programs that start with Windows: see what they cost in RAM and turn them off safely. (Ctrl+4)" AutomationProperties.Name="Startup apps">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="🚀" Width="24" TextAlignment="Center"/><TextBlock Text="Startup apps" Margin="10,0,0,0"/></StackPanel>
+          </Button>
+          <Button x:Name="WindowsBloat" Style="{StaticResource NavButton}" ToolTip="Preinstalled Windows apps and ad, tip and suggestion settings - removed or turned off reversibly. (Ctrl+8)" AutomationProperties.Name="Windows bloat">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="🧹" Width="24" TextAlignment="Center"/><TextBlock Text="Windows bloat" Margin="10,0,0,0"/></StackPanel>
+          </Button>
+          <TextBlock x:Name="NavHeadProtect" Text="PROTECT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
+          <Button x:Name="Security" Style="{StaticResource NavButton}" ToolTip="Is this PC protected? Any antivirus and VPN, a threat check of the places malware hides, and apps with updates waiting." AutomationProperties.Name="Security">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="🛡" Width="24" TextAlignment="Center"/><TextBlock Text="Security" Margin="10,0,0,0"/><Border x:Name="BadgeSecurity" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeSecurityText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
             </Button>
-            <Button x:Name="Updates" Style="{StaticResource NavButton}" ToolTip="Programs, drivers and firmware with a newer version - update them from one list." AutomationProperties.Name="Updates">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="🔄" Width="24" TextAlignment="Center"/><TextBlock Text="Updates" Margin="10,0,0,0"/></StackPanel>
+          <Button x:Name="Updates" Style="{StaticResource NavButton}" ToolTip="Programs, drivers and firmware with a newer version - update them from one list." AutomationProperties.Name="Updates">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="🔄" Width="24" TextAlignment="Center"/><TextBlock Text="Updates" Margin="10,0,0,0"/><Border x:Name="BadgeUpdates" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeUpdatesText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
             </Button>
-            <Button x:Name="Intelligence" Style="{StaticResource NavButton}" ToolTip="Identify every program, service and app; unknown items are researched automatically. (Ctrl+5)" AutomationProperties.Name="Intelligence">
+          <TextBlock x:Name="NavHeadKnow" Text="KNOW YOUR PC" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
+          <Button x:Name="Intelligence" Style="{StaticResource NavButton}" ToolTip="Identify every program, service and app; unknown items are researched automatically. (Ctrl+5)" AutomationProperties.Name="Intelligence">
             <StackPanel Orientation="Horizontal"><TextBlock Text="🧠" Width="24" TextAlignment="Center"/><TextBlock Text="Intelligence" Margin="10,0,0,0"/></StackPanel>
           </Button>
         </StackPanel>
+        </ScrollViewer>
       </DockPanel>
     </Border>
 

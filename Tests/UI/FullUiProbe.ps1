@@ -162,7 +162,7 @@ $script:Steps=@(
  { $st=$script:Yum.IntelligenceWindow.Tag; Check ($st.ResultCount.Text -match '^\d') "Search 'microsoft' -> $($st.ResultCount.Text)"; $st.Search.Text=''; $res=$st.ListView; if(@($res.Items).Count -gt 0){$res.SelectedIndex=0}; Check ($st.SelectedName.Text -ne 'Nothing selected') "Select item -> $($st.SelectedName.Text)"; Check ($st.DecisionCard.IsEnabled) 'Decision card enabled on selection'; Check ($st.SelectedAdvice.Text -in @('Keep','Your call','Turn off is fine','Careful')) "Our advice shown ($($st.SelectedAdvice.Text))"; Shot 'p-intel' },
  # 5.15.2: a running scan is easy to see (simulated busy state - no real scan / online research in the probe).
  { $st=$script:Yum.IntelligenceWindow.Tag; $st.Busy=$true; $st.ActivityStatus.Text='SCANNING SYSTEM'; $st.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…'; $st.ActivityProgress.IsIndeterminate=$true },
- { $st=$script:Yum.IntelligenceWindow.Tag; Check ($st.ActivityPercent.Text -eq 'working…') "Scan strip highlighted ($($st.ActivityPercent.Text))"; Check ($script:Yum.Ui.SideScanPanel.Visibility -eq 'Visible') "Sidebar shows the scan ($($script:Yum.Ui.SideScanText.Text))"; Shot 'p-intel-busy'; $st.Busy=$false; $st.ActivityStatus.Text='READY'; $st.ActivityProgress.IsIndeterminate=$false },
+ { $st=$script:Yum.IntelligenceWindow.Tag; Check ($st.ActivityPercent.Text -eq 'working…') "Scan strip highlighted ($($st.ActivityPercent.Text))"; $script:Yum['LastSideScanRead']=[datetime]::MinValue; Update-YumSideScanUi; Update-YumPageBusyUi; Check ($script:Yum.Ui.SideScanPanel.Visibility -eq 'Collapsed' -and $script:Yum.Ui.PageBusyBar.Visibility -eq 'Collapsed') 'On the Intelligence page: ONE bar (its own card) - no sidebar bar, no top bar'; Shot 'p-intel-busy'; $st.Busy=$false; $st.ActivityStatus.Text='READY'; $st.ActivityProgress.IsIndeterminate=$false },
  # Settings
  { Go 'Settings' },
  { $w=PW 'Settings'; $u=$w.FindName('Apply').Tag.Ui; $script:SU=$u
@@ -197,7 +197,7 @@ $script:Steps=@(
  { Check ($script:Yum.CurrentPage -eq 'Overview') "Settings Close -> Overview ($($script:Yum.CurrentPage))" },
  # About
  { Go 'About' },
- { $w=PW 'About'; Check ($w.FindName('Version').Text -match '5\.\d') "About version: $($w.FindName('Version').Text)"; Shot 'p-about'; Click $w.FindName('Close') },
+ { $w=PW 'About'; Check ($w.FindName('Donate').Visibility -eq 'Visible' -and [string]$w.FindName('Donate').Tag -eq 'https://donatr.ee/bigmanjer') ('Support YUMRAM button links to {0}' -f $w.FindName('Donate').Tag); Check ($w.FindName('Version').Text -match '5\.\d') "About version: $($w.FindName('Version').Text)"; Shot 'p-about'; Click $w.FindName('Close') },
  { Check ($script:Yum.CurrentPage -eq 'Overview' -and $script:Yum.Window.IsVisible) 'About Done -> Overview, main window still open' },
  # Tray
  { $m=$script:Yum.TrayMenu; Check ($null -ne $m) 'Tray menu exists'; $mon=@($m.Items|?{$_.Text -match 'monitoring'})[0]; $was=($null -ne $script:Yum.TelemetryTimer); $mon.PerformClick(); Check ((($null -ne $script:Yum.TelemetryTimer)) -ne $was) "Tray monitoring toggle ($($mon.Text))"; $mon.PerformClick() },
@@ -211,6 +211,13 @@ $script:Steps=@(
  # 5.15.2: floating mini bar (user request) - shows live numbers, Open brings the window back.
  { Show-YumMiniBar },
  { },
+ # 5.21.2 mini bar menu (TrafficMonitor-style): choose what it shows, hide the buttons, see-through, lock. Pictures of both looks.
+ { $mb=$script:Yum['MiniBar']; $mini={ param($n) try{ $el=$mb.Window.Content; $el.UpdateLayout(); $wd=[int][math]::Ceiling($el.ActualWidth); $ht=[int][math]::Ceiling($el.ActualHeight); $rtb=New-Object System.Windows.Media.Imaging.RenderTargetBitmap($wd,$ht,96,96,[System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($el); $en=New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $en.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb)); $fs=[IO.File]::Create((Join-Path $Out "$n.png")); try{$en.Save($fs)}finally{$fs.Dispose()} }catch{ Note "mini shot failed: $($_.Exception.Message)" } }
+   Check ($null -ne $mb.Window.FindName('Shell').ContextMenu -and @($mb.Window.FindName('Shell').ContextMenu.Items).Count -ge 10) 'Mini bar has a right-click menu'; & $mini 'p-minibar'
+   Invoke-YumMiniBarMenu -Tag 'item:Gpu'; Invoke-YumMiniBarMenu -Tag 'buttons'; Invoke-YumMiniBarMenu -Tag 'op:0.7'; Invoke-YumMiniBarMenu -Tag 'lock'
+   Check ($mb.Gpu.Panel.Visibility -eq 'Collapsed' -and $mb.Window.FindName('Buttons').Visibility -eq 'Collapsed' -and [math]::Abs($mb.Window.Opacity-0.7) -lt 0.01 -and [bool]$script:Yum.Config['MiniBarLocked'] -and [string]$script:Yum.Config['MiniBarItems'] -notmatch 'Gpu') ("Mini bar options: items '{0}', buttons hidden, 70% see-through, locked" -f $script:Yum.Config['MiniBarItems']); & $mini 'p-minibar-compact'
+   foreach($k in 'item:Ram','item:Cpu','item:Disk','item:Net'){ Invoke-YumMiniBarMenu -Tag $k }; Check (@(Get-YumMiniBarItems).Count -ge 1) 'Unticking everything still leaves one number'
+   $script:Yum.Config['MiniBarItems']=''; $script:Yum.Config['MiniBarButtons']=$true; $script:Yum.Config['MiniBarOpacity']=0.97; $script:Yum.Config['MiniBarLocked']=$false; Set-YumMiniBarLayout },
  { $mb=$script:Yum['MiniBar']; Check ($null -ne $mb -and $mb.Window.IsVisible -and -not $script:Yum.Window.IsVisible) 'Mini bar replaces the window'; Check ($mb.Ram.Value.Text -match '^\d+%$' -and $mb.Cpu.Value.Text -match '^\d+%$' -and $mb.Disk.Value.Text -match '^\d+%$') ("Mini bar live: RAM {0} CPU {1} GPU {2} Disk {3}" -f $mb.Ram.Value.Text,$mb.Cpu.Value.Text,$mb.Gpu.Value.Text,$mb.Disk.Value.Text); Click ($mb.Window.FindName('MiniOpen')) },
  { Check ($script:Yum.Window.IsVisible -and -not $script:Yum['MiniBar'].Window.IsVisible) 'Mini bar Open brings the window back' },
  { $script:EndErr=ErrCount; @(Get-Content $script:Yum.Config.LogFileName -ErrorAction SilentlyContinue | Select-String 'Exception|failed|ERROR' | ? { $_.Line -notmatch 'Settings apply failed|could not be registered' } | Select-Object -Last 12) | % { Note ('log: '+$_.Line.Substring(0,[math]::Min(230,$_.Line.Length))) }; Check ($script:EndErr -eq 0) "No exceptions in the log ($script:EndErr)"; $x=@($script:Yum.TrayMenu.Items|?{$_.Text -match 'Exit'})[0]; $x.PerformClick() }

@@ -252,7 +252,8 @@ function Set-YumSidebarCompact {
             try{ $b.Content.Children[1].Visibility=$vis }catch{}
             $b.HorizontalContentAlignment=if($Compact){[System.Windows.HorizontalAlignment]::Center}else{[System.Windows.HorizontalAlignment]::Left}
         }
-        foreach($k in @('SideBrand','SideStatusPanel')){ if($null -ne $ui[$k]){ $ui[$k].Visibility=$vis } }
+        foreach($k in @('SideBrand','SideStatusPanel','NavHeadMonitor','NavHeadClean','NavHeadProtect','NavHeadKnow')){ if($null -ne $ui[$k]){ $ui[$k].Visibility=$vis } }
+        $script:Yum['NavBadgeRefresh']=[datetime]::MinValue; try{ Update-YumNavBadges }catch{}
         if($null -ne $ui.SideRamCompact){ $ui.SideRamCompact.Visibility=if($Compact){[System.Windows.Visibility]::Visible}else{[System.Windows.Visibility]::Collapsed} }
     }catch{}
 }
@@ -264,6 +265,9 @@ function Update-YumSideScanUi {
         $ui=$script:Yum.Ui;if($null -eq $ui['SideScanPanel']){return}
         $st=$null;try{ if(Test-YumPageAlive -Window $script:Yum.IntelligenceWindow){ $st=$script:Yum.IntelligenceWindow.Tag } }catch{}
         $scanning=($null -ne $st -and [bool]$st.Busy); $research=($null -ne $st -and [bool]$st.ResearchBusy)
+        # 5.21.2 (user: "I don't want a double loading bar"): the sidebar line is for work on a page you are NOT
+        # looking at - on the Intelligence page itself its own card shows the progress.
+        if([string]$script:Yum.CurrentPage -eq 'Intelligence'){ $scanning=$false; $research=$false }
         if(-not $scanning -and -not $research){
             # 5.18.2: any other page still working out of sight (disk clean, uninstall, security check...).
             $o=$script:Yum['SideTaskOther']
@@ -343,7 +347,7 @@ function Initialize-YumShell {
     # 5.18.2: busy bar / sidebar dots follow page work quickly (cheap: reads a few flags).
     try{
         $bt=New-Object System.Windows.Threading.DispatcherTimer; $bt.Interval=[TimeSpan]::FromMilliseconds(400)
-        $bt.Add_Tick({ try{ if($script:Yum.Window.IsVisible){ Update-YumPageBusyUi; Update-YumSideScanUi } }catch{} })
+        $bt.Add_Tick({ try{ if($script:Yum.Window.IsVisible){ Update-YumPageBusyUi; Update-YumSideScanUi; Update-YumNavBadges } }catch{} })
         $script:Yum.BusyTimer=$bt; $bt.Start()
     }catch{}
 }
@@ -409,6 +413,7 @@ function ConvertFrom-YumHotkeyText {
 }
 
 function Register-YumGlobalHotkey {
+    # 5.21.2: the Overview shows the shortcut only when it works; a problem (key taken by another program) is shown in Settings.
     try{
         if($null -ne $script:Yum.Hotkey){ try{$script:Yum.Hotkey.Dispose()}catch{}; $script:Yum.Hotkey=$null }
         $script:Yum.HotkeyStatus='Off'
@@ -433,7 +438,7 @@ function Register-YumGlobalHotkey {
         $script:Yum.HotkeyStatus=('{0} frees RAM from anywhere' -f $spec.Text)
         Write-YumLog ('Global hotkey registered: {0} = Free RAM now.' -f $spec.Text)
     }catch{ $script:Yum.HotkeyStatus='Unavailable'; Write-YumLogException -Context 'Global hotkey registration failed' -Exception $_.Exception }
-    finally{ try{ if($null -ne $script:Yum.Ui -and $null -ne $script:Yum.Ui['HotkeyHint']){ $script:Yum.Ui.HotkeyHint.Text=if([string]$script:Yum.HotkeyStatus -eq 'Off'){''}else{'⌨ '+[string]$script:Yum.HotkeyStatus} } }catch{} }
+    finally{ try{ if($null -ne $script:Yum.Ui -and $null -ne $script:Yum.Ui['HotkeyHint']){ $script:Yum.Ui.HotkeyHint.Text=if($null -ne $script:Yum.Hotkey -and [bool]$script:Yum.Hotkey.Registered){'⌨ '+[string]$script:Yum.HotkeyStatus}else{''} } }catch{} }
 }
 
 # ---------------------------------------------------------------- freed-RAM statistics (IObit / Wise parity)

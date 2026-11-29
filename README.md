@@ -6,7 +6,7 @@
 
 **Keeps your Windows PC fast by keeping RAM free and the CPU fair — automatically.**
 
-[![Version](https://img.shields.io/badge/version-5.21.1-a855f7)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.22.0-a855f7)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
@@ -46,12 +46,16 @@ Most "RAM cleaners" flush everything and show a big number. YUMRAM is different:
 | **Security** | Is this PC protected? Reads **any** antivirus and VPN (not just Microsoft's), firewall, administrator prompts, Secure Boot, disk encryption, Remote Desktop, SMBv1 and Windows updates; YUMRAM's own **threat check** looks where malware hides (startup entries, scheduled tasks, services, hidden WMI triggers, hosts file, proxy, forced browser extensions); **ClamAV virus scanner built in** (open source, Cisco Talos): YUMRAM installs the official build itself (SHA-256 checked, no installer, no administrator), keeps the virus list up to date, runs Quick / Full / folder scans with live progress and moves what it finds into its own **quarantine** (put back or delete); can check **every new download** automatically and updates its virus list daily. **VPN check**: shows what websites see of your connection, spots a VPN that leaks your real provider, warns on open Wi-Fi without a VPN, and opens or connects your VPN app. Recommends non-Microsoft options. Memory integrity is only "your call" (it blocks undervolting tools). |
 | **Updates** | Programs, drivers and firmware with a newer version in one list: program updates through winget (one, the ones you **tick**, or **Update all**, with a progress bar), driver and firmware updates from the hardware makers' catalogue that Windows Update uses (installed only when you pick them), your BIOS version and age with the PC maker's support page, your graphics driver with the chip maker's page, and Windows' own waiting updates. |
 | **Live readings** | RAM, CPU, GPU (busy + VRAM per graphics chip) and disk (busy, read/write, free space) as four rings on the Overview — also while monitoring is off. |
-| **Floating mini bar** | A small always-on-top bar with RAM, CPU, GPU and disk you can drag anywhere, with Free RAM and hide-to-tray. |
+| **Floating mini bar** | A small always-on-top bar with RAM, CPU, GPU, disk and network speed you can drag anywhere, with Free RAM and hide-to-tray. Right-click it to choose what it shows, hide the buttons for a compact bar, lock it in place or make it see-through (like TrafficMonitor). |
 | **Startup apps** | What starts with Windows, what it costs in RAM, and safe on/off using the same switch as Task Manager. |
 | **Intelligence** | Identifies every process, service, installed program and app (signatures, installed-software records, services, Store packages, optional web lookup) and says what each one is *for* (which device or feature) with one plain piece of advice: *Keep*, *Turn off is fine*, *Your call* or *Careful*. Only identified, non-protected programs are ever trimmed. |
 | **History** | Usage graph for 30 s, 5 min, 1 h and 12 h, kept across restarts. |
 | **Game measurement** | *Measure games on this PC* tests each CPU care level with a test game; while you play, YUMRAM uses what worked best here. Optional, opt-in sharing helps everyone with the same CPU. |
 | **Tray & updates** | Lives in the tray with live RAM %, low-RAM and leak notices; checks GitHub for updates every 15 minutes and installs them by itself (SHA-256 verified, never while you play, short heads-up first; can be turned off). |
+
+## Support YUMRAM
+
+YUMRAM is free, with no ads, no account and no tracking. If it helps you, a tip keeps it free and growing: **[donatr.ee/bigmanjer](https://donatr.ee/bigmanjer)** 💜 (also the **Support YUMRAM** button on the About page).
 
 ## Screenshots
 
@@ -71,7 +75,7 @@ Most "RAM cleaners" flush everything and show a big number. YUMRAM is different:
 | **About** | |
 | <img src="Docs/Screenshots/About.png" width="430" alt="About YUMRAM"> | |
 
-Pictures: version 5.21.0, captured with `Tools\Capture-Screenshots.ps1` (user and computer name hidden).
+Pictures: version 5.22.0, captured with `Tools\Capture-Screenshots.ps1` (user and computer name hidden).
 
 ## Install
 

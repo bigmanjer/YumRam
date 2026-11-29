@@ -40,10 +40,12 @@ try{
     Assert-That ($rm.Removed -eq 2 -and $left -eq 1 -and (Test-Path "$tmp\b\other.jpg")) ("One copy always kept (removed {0}, left {1})" -f $rm.Removed,$left)
     # 3b. 5.21.1 donation link: only https links to known donation sites; empty = no button.
     $keep=$script:Yum.Config['DonateUrl']
-    foreach($ok in 'https://ko-fi.com/yumram','https://github.com/sponsors/bigmanjer','https://www.buymeacoffee.com/yumram','https://liberapay.com/yumram'){ $script:Yum.Config['DonateUrl']=$ok; Assert-That ((Get-YumDonateUrl) -like 'https://*') "Accepted: $ok" }
-    foreach($bad in '','http://ko-fi.com/x','https://evil.example/ko-fi.com','https://github.com/bigmanjer/YumRam','javascript:alert(1)','https://ko-fi.com.evil.example/x'){ $script:Yum.Config['DonateUrl']=$bad; Assert-That ((Get-YumDonateUrl) -eq '') "Refused: $bad" }
+    $script:Yum.Config['DonateUrl']=''; Assert-That ((Get-YumDonateUrl) -eq 'https://donatr.ee/bigmanjer') 'Empty setting = YUMRAM''s own Donatr page.'
+    foreach($ok in 'https://donatr.ee/bigmanjer','https://ko-fi.com/yumram','https://github.com/sponsors/bigmanjer','https://www.buymeacoffee.com/yumram','https://liberapay.com/yumram'){ $script:Yum.Config['DonateUrl']=$ok; Assert-That ((Get-YumDonateUrl) -like 'https://*') "Accepted: $ok" }
+    foreach($bad in 'off','http://ko-fi.com/x','https://evil.example/ko-fi.com','https://github.com/bigmanjer/YumRam','javascript:alert(1)','https://ko-fi.com.evil.example/x'){ $script:Yum.Config['DonateUrl']=$bad; Assert-That ((Get-YumDonateUrl) -eq '') "Refused: $bad" }
     $script:Yum.Config['DonateUrl']=$keep
     Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\About.xaml')) -match 'x:Name="Donate"[^>]*Visibility="Collapsed"') 'Support button exists and is hidden until a link is set.'
+    $def=Get-Content (Join-Path $repoRoot 'Config\default-config.json') -Raw | ConvertFrom-Json; $script:Yum.Config['DonateUrl']=[string]$def.DonateUrl; Assert-That ((Get-YumDonateUrl) -eq 'https://donatr.ee/bigmanjer') ('Default donation link is the YUMRAM Donatr page: {0}' -f (Get-YumDonateUrl)); $script:Yum.Config['DonateUrl']=$keep
     # 4. Wiring.
     $sh2=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Shell.ps1'))
     Assert-That ($sh2 -match "'Health'\{Show-YumHealth\}" -and $sh2 -match "YumPersistentPages=@\('Health'") 'Health page reachable and kept alive.'
