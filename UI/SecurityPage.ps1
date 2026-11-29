@@ -67,6 +67,7 @@ function Update-YumSecurityList {
                 $ti.Header=$(if($n){'{0} ({1})' -f $label,$n}else{$label})
             }
             if($want -and $want -ne 'All'){ $rows=@($rows | Where-Object { (Get-YumSecuritySection $_) -eq $want }) }
+            if((Get-YumViewMode) -eq 'Simple'){ $rows=@(Select-YumSimpleRows -Rows $rows -What 'checks') }
         }
     }catch{}
     $sel=$ui.Items.SelectedItem
@@ -478,9 +479,10 @@ function Show-YumSecurity {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Security.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Sections','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamUsb','ClamWeekly','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
+        foreach($n in 'Items','Sections','ViewMode','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamUsb','ClamWeekly','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
         $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();Privacy=@();Exposure=@();Dns=@();DnsJob=$null;ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
+        $ui.ViewMode.Content=$(if((Get-YumViewMode) -eq 'Simple'){'Detailed view'}else{'Simple view'}); $ui.ViewMode.Add_Click({param($s,$e) try{ Switch-YumViewMode }catch{} })
         $ui.Sections.Tag=$state; $ui.Sections.Add_SelectionChanged({param($s,$e) try{ if($e.OriginalSource -eq $s){ Update-YumSecurityList -State $s.Tag; if($s.Tag.Ui.Items.Items.Count -and $null -eq $s.Tag.Ui.Items.SelectedItem){ $s.Tag.Ui.Items.SelectedIndex=0 } } }catch{} })   # 5.25.0 sections
         foreach($c in 'Items','Reload','Act','Act2','Close','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop'){ $ui[$c].Tag=$state }
         if(Test-YumIsElevated){ $ui.AdminPill.Visibility='Collapsed' }else{ $ui.AdminText.Text='Not administrator: a few details are hidden' }

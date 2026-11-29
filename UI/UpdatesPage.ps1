@@ -205,11 +205,15 @@ function Start-YumProgramUpdates {
         $st.Progress=$null; $st.BusyStarted=Get-Date; $st.BusyText='Checking the new versions…'; Update-YumUpdateBusyUi -State $st
         $st.Ui.Details.Text='Checking with winget that the new versions are really installed…'
         $st.Verify=$c
-        Start-YumUpdatesJob -State $st -Argument @{Winget=$c.Winget;Ids=@($c.Rows | ForEach-Object { [string]$_.Data.Id })} -Work {
+        $failedIds=@($c.Rows | Where-Object { $x=$c.Final[[string]$_.Data.Id]; $x -and -not $x.Ok } | ForEach-Object { [string]$_.Data.Id })
+        Start-YumUpdatesJob -State $st -Argument @{Winget=$c.Winget;Ids=@($c.Rows | ForEach-Object { [string]$_.Data.Id });Failed=$failedIds} -Work {
             param($a)
             $fresh=Get-YumOutdatedApps; $inst=@{}
             foreach($id in @($a.Ids)){ if(@($fresh.Apps | Where-Object { [string]$_.Id -eq $id }).Count -eq 0){ $inst[$id]=Get-YumWingetInstalledVersion -Winget $a.Winget -Id $id } }
-            [pscustomobject]@{Fresh=$fresh;Installed=$inst}
+            # 5.27.0: for updates that failed, the program's official page (from winget's catalogue) and whether Windows waits for a restart.
+            $pages=@{}; foreach($id in @($a.Failed)){ $u=Get-YumWingetHomepage -Winget $a.Winget -Id $id; if($u){ $pages[$id]=$u } }
+            $restart=$false; try{ . (Join-Path ([string]$script:Yum.Root) 'Core\HealthCheck.ps1'); $restart=Test-YumRestartPending }catch{}
+            [pscustomobject]@{Fresh=$fresh;Installed=$inst;Pages=$pages;Restart=$restart}
         } -Done {
             param($st2,$res)
             $c=$st2.Verify; $st2.Verify=$null; $v=$res | Select-Object -First 1
@@ -229,7 +233,18 @@ function Start-YumProgramUpdates {
             }
             # The list: what still waits (with the reason it did not update) + what was confirmed updated.
             $rows=@(New-YumProgramRows -Apps $fresh)
-            foreach($row in $rows){ $f=$c.Final[[string]$row.Data.Id]; if($f -and -not $f.Ok){ $row.State='Bad'; $row.StateText='Not updated'; $row.Text=('{0} -> {1} available  •  last try: {2}' -f $row.Data.Version,$row.Data.Available,$f.Text); $row.Advice=[string]$f.Text } }
+            $pages=@{}; $restart=$false; try{ if($v){ $pages=$v.Pages; $restart=[bool]$v.Restart } }catch{}
+            foreach($row in $rows){ $f=$c.Final[[string]$row.Data.Id]; if($f -and -not $f.Ok){
+                $why=[string]$f.Text
+                # 5.27.0 (user: "OpenOffice update still not downloading"): installer code 1603 after the administrator retry,
+                # with files queued for the next Windows start = restart first. And always a way out: the official page.
+                $code=0; try{ $code=[int]$f.InstallerCode }catch{}; $hex=''; try{ $hex=[string]$f.Hex }catch{}
+                if($restart -and ($code -in 1603,1618,3010 -or $hex -eq '0x8A150006')){ $why='Windows is waiting for a restart (files are queued to be replaced), and this installer will not finish until then. Restart the PC, then press Update again.' }
+                $row.State='Bad'; $row.StateText=$(if($restart){'Restart first'}else{'Not updated'}); $row.Text=('{0} -> {1} available  •  last try: {2}' -f $row.Data.Version,$row.Data.Available,$why)
+                $page=$null; try{ if($pages -and $pages.ContainsKey([string]$row.Data.Id)){ $page=[string]$pages[[string]$row.Data.Id] } }catch{}
+                $row.Advice=($why+$(if($page){' If it still does not update, get the new version from the program''s own website (the button) and install it over the old one - your files and settings stay.'}else{''}))
+                if($page -and -not $restart){ $row.Action=('open:'+$page); $row.ActionText='Get it from the website ›' }
+            } }
             $st2.Apps=@($rows+$doneRows)
             if(-not $st2.Apps.Count){ $st2.Apps=@(New-YumUpdateRow -Area 'Program' -Name 'Every program is up to date' -State 'Good' -Text 'winget found no newer versions.' -Advice '' -StateText 'Up to date') }
             foreach($r in @($c.Rows)){ [void]$st2.Picked.Remove([string]$r.Key) }

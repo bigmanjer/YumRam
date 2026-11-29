@@ -1,5 +1,27 @@
 # Changelog
 
+# YUMRAM 5.27.0 — Start apps later, a built-in stability test, Simple / Detailed view, known problems
+
+- **Start 1 minute after sign-in** (Startup apps; Autoruns / Startup Delayer): an app that does not need to be there the
+  second you sign in is switched off the Windows way and YUMRAM opens it a minute later, once the desktop is ready -
+  no administrator, no scheduled task. *Start normally* undoes it exactly.
+- **Ready after sign-in**: every time Windows starts, YUMRAM times how long after you sign in the PC settles, keeps the
+  last 20, and shows it on Startup apps and in the Health check - so you can see what startup changes did.
+- **Built-in stability test** (Health check; user: "instead of OCCT, build what we need"): 60 seconds with every CPU
+  thread checking its answers (like Prime95 / OCCT), then RAM patterns (like MemTest), while temperature and clock
+  speed are watched for overheating and throttling. OCCT stays the optional choice for hour-long tests.
+- **Known problems** (user: "the worn battery is a problem I can't fix now - mark it so it doesn't drag the health
+  score"): any problem line can be marked as known - it stays in the list, labelled "Known problem", but no longer
+  lowers the score. One click counts it again.
+- **Simple / Detailed view** (Health check and Security; user: "simple for people who don't know computers, detailed
+  for people like me"): Simple shows only what needs you plus one line for everything that is fine; Detailed shows
+  every check with all its numbers. Remembered.
+- **Program updates that still fail** (user: "OpenOffice still won't update"): OpenOffice's installer refuses without
+  administrator rights and then fails with 1603 while Windows waits for a restart. YUMRAM now also counts files queued
+  for the next start as "restart pending" (it missed those), says "Restart first" on such updates, and otherwise offers
+  *Get it from the website* - the program's official page from winget's catalogue.
+- **Support YUMRAM**: About shows the current donation goal (worded in settings, `DonateGoalText`), and after "Free RAM" frees 1 GB or more a short, honest note mentions that YUMRAM is free and ad-free - at most once a week, never at start-up or in a game, switchable off in About. Nothing is sent anywhere. YUMRAM stays free.
+- **Roadmap**: options for YUMRAM's own antivirus and VPN (Docs/ROADMAP-SECURITY-SUITE.md). YUMRAM stays free.
 # YUMRAM 5.26.0 — DNS speed test and one-click switch
 
 Research this round: what CCleaner, Advanced SystemCare, Wise Care, Glary, O&O ShutUp10, WinUtil, Process Lasso,

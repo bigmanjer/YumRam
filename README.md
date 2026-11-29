@@ -6,11 +6,11 @@
 
 **Keeps your Windows PC fast by keeping RAM free and the CPU fair — automatically.**
 
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE) [![Version](https://img.shields.io/badge/version-5.26.0-a855f7)](CHANGELOG.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE) [![Version](https://img.shields.io/badge/version-5.27.0-a855f7)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
-[Download](https://github.com/bmjsoftware/YumRam/releases/latest) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq)
+[Download](https://github.com/bmjsoftware/YumRam/releases/latest) · [Website](https://bmjsoftware.github.io/yumram/) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq)
 
 <img src="Docs/Screenshots/Overview.png" alt="YUMRAM Overview: RAM and CPU rings, usage graph, one-click reclaim" width="880">
 

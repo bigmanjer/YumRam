@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Path $Out -Force | Out-Null
 $tmp=Join-Path $env:TEMP ('yum-full-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory $tmp|Out-Null
 Get-ChildItem $Root -Filter *.json | Copy-Item -Destination $tmp
 $script:Yum.ConfigDirectory=$tmp;$script:Yum.ConfigFile=(Join-Path $tmp 'config.json');$script:Yum.Config.LogFileName=(Join-Path $tmp 'probe.log')
-$script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false
+$script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false; $script:Yum.Config['ViewMode']='Detailed'   # 5.27.0: the probe checks every line; Simple view is tested on its own
 $script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0;$script:WaitL=0;$script:WaitS2=0;$script:WaitT2=0;$script:WaitU2=0;$script:WaitB2=0;$script:WaitP2=0;$script:WaitD2=0;$script:WaitR2=0
 function Check([bool]$c,[string]$m){ if($c){$script:R.Add("PASS  $m")}else{$script:R.Add("FAIL  $m");$script:Fails++} }
 function Note([string]$m){ $script:R.Add("      $m") }
@@ -65,6 +65,8 @@ $script:Steps=@(
  { Go 'Startup' },
  { $st=(PW 'Startup').Tag; Check (@($st.Apps).Count -ge 1) "Startup apps: $(@($st.Apps).Count)"; foreach($a in $st.Apps){ $st.Ui.Items.SelectedItem=$a; if($st.Ui.ExplainTitle.Text -ne $a.Friendly){Check $false "Startup explain for $($a.Friendly)"} }; Check $true 'Startup: every row explains'; Click $st.Ui.Reload; Check (@($st.Apps).Count -ge 1) 'Startup: Check again' },
 { }, { }, { }, { $st=(PW 'Startup').Tag; Check (@($st.Apps | Where-Object { $_.ApprovedKey -in 'StoreTask','ScheduledTask' }).Count -ge 0) "Startup: background list merged ($(@($st.Apps).Count) entries)"; Shot 'p-startup' },
+ # 5.27.0 start later: the button is offered for an app that starts with Windows (not pressed - that would change this PC).
+ { $st=(PW 'Startup').Tag; $a=@($st.Apps | Where-Object { $_.Enabled -and (Test-YumCanDelay $_) }) | Select-Object -First 1; if($a){ $st.Ui.Items.SelectedItem=$a; Check ($st.Ui.StartLater.Visibility -eq 'Visible' -and [string]$st.Ui.StartLater.Content -eq 'Start 1 minute after sign-in') ("Start later offered for {0}" -f $a.Friendly); Shot 'p-startup-later' } else { Note 'No app here can be started later' } },
 # Windows bloat (5.15): open, wait for the background app scan, explain every row. Never presses Remove/Turn off.
 { Go 'WindowsBloat' }, { }, { }, { },
 { $st=(PW 'WindowsBloat').Tag; Check ($null -ne $st) 'Windows bloat page opens'; if($st){ Check (-not $st.Busy) "Windows bloat scan finished ($($st.Ui.Details.Text))"; Check (@($st.Settings).Count -ge 10) "Windows bloat settings listed: $(@($st.Settings).Count)"; $bad=0; foreach($r in @($st.Settings)+@($st.Apps)){ if($r.Kind -eq 'App'){$st.Ui.Apps.SelectedItem=$r}else{$st.Ui.Settings.SelectedItem=$r}; if($st.Ui.ExplainTitle.Text -ne $r.Name){$bad++} }; Check ($bad -eq 0) "Windows bloat: every row explains ($(@($st.Apps).Count) apps)"; Shot 'p-bloat' } },
@@ -164,6 +166,15 @@ $script:Steps=@(
    Check ([string]$ram.Text -match 'DDR\d-\d{4}') ("RAM facts: {0}" -f $ram.Text)
    $st.Ui.Items.SelectedItem=$oc; Check ($st.Ui.Act.Visibility -eq 'Visible' -and [string]$st.Ui.Act.Content -match 'OCCT') ("OCCT button: '{0}'" -f $st.Ui.Act.Content)
    $st.Ui.Items.SelectedItem=$ram; $st.Ui.Items.ScrollIntoView($ram); Shot 'p-speed' },
+ # 5.27.0 own stability test offered; known problem (marks, score rises, undo); Simple view.
+ { $st=(PW 'Health').Tag; $sr=@($st.SpeedRows) | Where-Object { [string]$_.Page -eq 'stability' } | Select-Object -First 1; Check ($null -ne $sr) 'Stability test line offered'; if($sr){ $st.Ui.Items.SelectedItem=$sr; Check ([string]$st.Ui.Act.Content -eq 'Run stability test ›') ("Stability button: '{0}'" -f $st.Ui.Act.Content) } },
+ { $st=(PW 'Health').Tag; $p=@($st.Report.Items | Where-Object { $_.State -in 'Bad','Warning' }) | Select-Object -First 1; if(-not $p){ $p=New-YumHealthItem 'Hardware' 'Probe: battery holds 40% of its original charge' 'Warning' 'probe line' 'probe'; $st.Report=[pscustomobject]@{Items=@(@($st.Report.Items)+$p);Score=$st.Report.Score;Label=$st.Report.Label;Bad=$st.Report.Bad;Warning=$st.Report.Warning+1;Checked=$st.Report.Checked}; Update-YumHealthView -State $st }
+   $p=@($st.Ui.Items.ItemsSource | Where-Object { $_.Name -eq $p.Name })[0]; $before=[int]$st.Report.Score; $st.Ui.Items.SelectedItem=$p; Check ($st.Ui.Known.Visibility -eq 'Visible' -and [string]$st.Ui.Known.Content -eq 'Mark as known problem') 'Known-problem button on a problem line'
+   $st.Ui.Known.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+   $k=@($st.Report.Items | Where-Object { $_.Name -eq $p.Name })[0]; Check ([bool]$k.Known -and [string]$k.StateText -eq 'Known problem' -and [int]$st.Report.Score -gt $before) ("Marked known: score {0} -> {1}" -f $before,$st.Report.Score); Shot 'p-health-known'
+   $sel=@($st.Ui.Items.ItemsSource | Where-Object { $_.Name -eq $p.Name })[0]; $st.Ui.Items.SelectedItem=$sel; $st.Ui.Known.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+   Check ([int]$st.Report.Score -eq $before) ("Count it again: score back to {0}" -f $st.Report.Score) },
+ { $st=(PW 'Health').Tag; Switch-YumViewMode; $rows=@($st.Ui.Items.ItemsSource); $sum=@($rows | Where-Object { $null -ne $_.PSObject.Properties['Summary'] }); Check ((Get-YumViewMode) -eq 'Simple' -and $sum.Count -eq 1 -and [string]$st.Ui.ViewMode.Content -eq 'Detailed view') ("Simple view: {0} lines - {1}" -f $rows.Count,$sum[0].Name); Shot 'p-health-simple'; Switch-YumViewMode; Check ((Get-YumViewMode) -eq 'Detailed') 'Back to Detailed view' },
  # 5.21.1 the Overview header shows the last health score and opens the page.
  { Go 'Overview' },
  { $script:Yum['LastHealthLink']=[datetime]::MinValue; Update-YumHealthLink; $c=[string]$script:Yum.Ui.HealthLink.Content; Check ($c -match '^✚ Health \d+ · ') ("Overview health link: '{0}'" -f $c); Shot 'p-overview-health' },
@@ -235,7 +246,7 @@ $script:Steps=@(
  { Check ($script:Yum.CurrentPage -eq 'Overview') "Settings Close -> Overview ($($script:Yum.CurrentPage))" },
  # About
  { Go 'About' },
- { $w=PW 'About'; Check ($w.FindName('Donate').Visibility -eq 'Visible' -and [string]$w.FindName('Donate').Tag -eq 'https://donatr.ee/bigmanjer') ('Support YUMRAM button links to {0}' -f $w.FindName('Donate').Tag); Check ($w.FindName('Version').Text -match '5\.\d') "About version: $($w.FindName('Version').Text)"; Shot 'p-about'; Click $w.FindName('Close') },
+ { $w=PW 'About'; Check ($w.FindName('Donate').Visibility -eq 'Visible' -and [string]$w.FindName('Donate').Tag -eq 'https://donatr.ee/bigmanjer') ('Support YUMRAM button links to {0}' -f $w.FindName('Donate').Tag); Check ($w.FindName('Version').Text -match '5\.\d') "About version: $($w.FindName('Version').Text)"; Check ($w.FindName('DonateGoal').Visibility -eq 'Visible' -and [string]$w.FindName('DonateGoal').Text -match 'Goal 1' -and $null -ne $w.FindName('SupportNotes')) ("Support goal: {0}" -f $w.FindName('DonateGoal').Text); Shot 'p-about'; Click $w.FindName('Close') },
  { Check ($script:Yum.CurrentPage -eq 'Overview' -and $script:Yum.Window.IsVisible) 'About Done -> Overview, main window still open' },
  # Tray
  { $m=$script:Yum.TrayMenu; Check ($null -ne $m) 'Tray menu exists'; $mon=@($m.Items|?{$_.Text -match 'monitoring'})[0]; $was=($null -ne $script:Yum.TelemetryTimer); $mon.PerformClick(); Check ((($null -ne $script:Yum.TelemetryTimer)) -ne $was) "Tray monitoring toggle ($($mon.Text))"; $mon.PerformClick() },

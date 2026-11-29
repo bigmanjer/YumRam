@@ -98,6 +98,7 @@
               <TextBlock Text="WHERE IS IT?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainPath" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
               <Button x:Name="Toggle" Content="Turn off at startup" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" MinHeight="38"/>
+              <Button x:Name="StartLater" Content="Start 1 minute after sign-in" Margin="0,8,0,0" ToolTip="YUMRAM opens it about a minute after you sign in, once the desktop is ready - Windows starts faster and the app still opens by itself. No administrator needed; Undo: Start normally."/>
               <Button x:Name="OpenLocation" Content="📂  Show in File Explorer" Margin="0,8,0,0" ToolTip="Open the folder that contains this program, with the file selected."/>
             </StackPanel>
           </StackPanel>

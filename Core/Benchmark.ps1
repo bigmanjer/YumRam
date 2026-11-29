@@ -126,12 +126,99 @@ function Get-YumSpeedReport {
         $rows+=[pscustomobject]@{Name=('Graphics link: PCIe {0}.0 x{1} (now gen {2} x{3})' -f $g.GenMax,$g.WidthMax,$g.GenNow,$g.WidthNow);Text=('{0}  •  {1:N0} GB video memory  •  memory {2:N0} MHz' -f $g.Name,($g.MemMB/1024),$g.MemMHz);Advice=$adv;State='Good';StateText='Measured';Area='Speed';Page='';ActionText='';Count=0}
     }
 
+    # 5.27.0: YUMRAM's own stability test (about 2 minutes), then OCCT for longer runs.
+    $rows+=[pscustomobject]@{Name='Stability test: not run yet';Text='About 2 minutes: CPU at full load with every answer checked, RAM patterns, temperature and clock speed';Advice='Finds the errors and overheating that make games crash or the PC freeze - the way Prime95, OCCT and MemTest check a PC, built into YUMRAM. The PC is busy (fans loud) while it runs; save your work first.';State='Info';StateText='Not run';Area='Speed';Page='stability';ActionText='Run stability test ›';Count=0}
     # Stress test (OCCT)
     if($occt){
-        $rows+=[pscustomobject]@{Name='Stress test: OCCT is installed';Text=$occt;Advice='OCCT tests CPU, RAM, graphics card and power supply under full load and finds errors and overheating that normal use hides - the tool overclockers use to check a PC is stable. Close your work first; watch the temperatures.';State='Info';StateText='Ready';Area='Speed';Page=('run:'+$occt);ActionText='Open OCCT ›';Count=0}
+        $rows+=[pscustomobject]@{Name='Longer stress test: OCCT is installed';Text=$occt;Advice='OCCT tests CPU, RAM, graphics card and power supply under full load and finds errors and overheating that normal use hides - the tool overclockers use to check a PC is stable. Close your work first; watch the temperatures.';State='Info';StateText='Ready';Area='Speed';Page=('run:'+$occt);ActionText='Open OCCT ›';Count=0}
     } else {
-        $rows+=[pscustomobject]@{Name='Stress test: get OCCT (free)';Text='Checks CPU, RAM, graphics card and power supply under full load';Advice='OCCT is free for personal use (not open source, so YUMRAM does not include it). It finds errors and overheating that normal use hides - useful after a RAM upgrade, an overclock, or random crashes. The button installs it with winget from the official source.';State='Info';StateText='Optional';Area='Speed';Page='winget:OCBase.OCCT.Personal';ActionText='Install OCCT ›';Count=0}
+        $rows+=[pscustomobject]@{Name='Longer stress test: OCCT (optional, free)';Text='Checks CPU, RAM, graphics card and power supply under full load';Advice='OCCT is free for personal use (not open source, so YUMRAM does not include it). It finds errors and overheating that normal use hides - useful after a RAM upgrade, an overclock, or random crashes. The button installs it with winget from the official source.';State='Info';StateText='Optional';Area='Speed';Page='winget:OCBase.OCCT.Personal';ActionText='Install OCCT ›';Count=0}
     }
     & $step 'done'
     return [pscustomobject]@{Items=$rows;Checked=(Get-Date);RamNs=$ram;L1=$l1;L2=$l2;L3=$l3;Memory=$mem;Gpus=$gpus;Occt=$occt}
+}
+
+# 5.27.0 (user: "instead of OCCT, build what we need ourselves"): YUMRAM's own stability test, the way Prime95, OCCT and
+# MemTest work - every CPU thread repeats a fixed calculation and checks each answer against a known-good one (a wrong
+# answer = an unstable CPU: heat, undervolt or overclock), then a block of RAM is filled with patterns and read back.
+# Temperature and clock speed are watched meanwhile, so overheating and throttling show up. About 2 minutes.
+function Initialize-YumStressType {
+    if('YumStress' -as [type]){ return }
+    Add-YumCompiledType -TypeName 'YumStress' -Source @'
+using System; using System.Threading;
+public static class YumStress {
+    public sealed class Run { public volatile bool Cancel; public volatile bool CpuDone; public volatile bool RamDone; public long Iterations; public long CpuErrors; public long RamErrors; public long RamPasses; public long RamMB; }
+    static ulong Work(int seed, int rounds) {
+        ulong h = 1469598103934665603UL ^ (ulong)seed; double f = 1.0 + seed;
+        for (int i = 0; i < rounds; i++) { h ^= (ulong)i; h *= 1099511628211UL; h = (h << 13) | (h >> 51); f = Math.Sqrt(f * f + i) * 1.0000001; }
+        return h ^ (ulong)BitConverter.DoubleToInt64Bits(f);
+    }
+    public static void StartCpu(Run r, int seconds, int threads) {
+        var refs = new ulong[32]; for (int i = 0; i < refs.Length; i++) refs[i] = Work(i, 300000);
+        DateTime end = DateTime.UtcNow.AddSeconds(seconds); int left = threads;
+        for (int t = 0; t < threads; t++) {
+            int start = t * 7;
+            var th = new Thread(() => {
+                int k = start;
+                while (!r.Cancel && DateTime.UtcNow < end) { int s = k % refs.Length; if (Work(s, 300000) != refs[s]) Interlocked.Increment(ref r.CpuErrors); Interlocked.Increment(ref r.Iterations); k++; }
+                if (Interlocked.Decrement(ref left) == 0) r.CpuDone = true;
+            });
+            th.IsBackground = true; th.Priority = ThreadPriority.BelowNormal; th.Start();
+        }
+    }
+    public static void StartRam(Run r, int mb, int passes) {
+        var th = new Thread(() => {
+            try {
+                long n = (long)mb * 1024 * 1024 / 8; var a = new long[n]; r.RamMB = mb;
+                for (int p = 0; p < passes && !r.Cancel; p++) {
+                    ulong x = 88172645463325252UL ^ (ulong)(p * 7919);
+                    for (long i = 0; i < n; i++) { long v; if (p % 3 == 0) v = i ^ 0x5A5A5A5A5A5A5A5AL; else if (p % 3 == 1) v = ~i; else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; v = (long)x; } a[i] = v; }
+                    x = 88172645463325252UL ^ (ulong)(p * 7919);
+                    for (long i = 0; i < n; i++) { long v; if (p % 3 == 0) v = i ^ 0x5A5A5A5A5A5A5A5AL; else if (p % 3 == 1) v = ~i; else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; v = (long)x; } if (a[i] != v) Interlocked.Increment(ref r.RamErrors); }
+                    Interlocked.Increment(ref r.RamPasses);
+                }
+                a = null; GC.Collect();
+            } catch (OutOfMemoryException) { r.RamMB = 0; }
+            r.RamDone = true;
+        });
+        th.IsBackground = true; th.Priority = ThreadPriority.BelowNormal; th.Start();
+    }
+}
+'@
+}
+
+function Invoke-YumStabilityTest {
+    # Returns rows like Get-YumSpeedReport. $Progress: Step / Done / Total (seconds) / Cancel.
+    param($Progress=$null,[int]$CpuSeconds=60,[int]$RamPasses=3)
+    Initialize-YumStressType
+    $threads=[Environment]::ProcessorCount
+    $freeMB=0; try{ $freeMB=[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024) }catch{}
+    $ramMB=[int][math]::Max(256,[math]::Min(2048,[math]::Floor($freeMB*0.25/256)*256))
+    $run=New-Object YumStress+Run
+    $temps=New-Object System.Collections.Generic.List[double]; $mhz=New-Object System.Collections.Generic.List[double]
+    $base=0.0; try{ $c0=Get-YumLiveCpu; if($c0){ $base=[double]$c0.BaseMHz } }catch{}
+    $sample={ try{ $c=Get-YumLiveCpu; if($c -and [double]$c.MHz -gt 0){ $mhz.Add([double]$c.MHz) } }catch{}; try{ $tp=Get-YumLiveTemps; if($tp -and $null -ne $tp.CpuC){ $temps.Add([double]$tp.CpuC) } }catch{} }
+    if($null -ne $Progress){ $Progress.Total=$CpuSeconds+40; $Progress.Done=0; $Progress.Step=('CPU: {0} threads at full load' -f $threads) }
+    $sw=[Diagnostics.Stopwatch]::StartNew()
+    [YumStress]::StartCpu($run,$CpuSeconds,$threads)
+    while(-not $run.CpuDone){ Start-Sleep -Milliseconds 1500; & $sample; if($null -ne $Progress){ $Progress.Done=[int]$sw.Elapsed.TotalSeconds; if($Progress['Cancel']){ $run.Cancel=$true } } }
+    if($null -ne $Progress){ $Progress.Step=('RAM: {0:N0} MB, {1} patterns' -f $ramMB,$RamPasses) }
+    [YumStress]::StartRam($run,$ramMB,$RamPasses)
+    while(-not $run.RamDone){ Start-Sleep -Milliseconds 1000; if($null -ne $Progress){ $Progress.Done=[int]$sw.Elapsed.TotalSeconds; if($Progress['Cancel']){ $run.Cancel=$true } } }
+    $cpuErr=[int64]$run.CpuErrors; $ramErr=[int64]$run.RamErrors
+    $maxT=if($temps.Count){ ($temps | Measure-Object -Maximum).Maximum }else{ $null }
+    $avgM=if($mhz.Count){ ($mhz | Measure-Object -Average).Average }else{ 0 }; $minM=if($mhz.Count){ ($mhz | Measure-Object -Minimum).Minimum }else{ 0 }
+    $throttle=($base -gt 0 -and $avgM -gt 0 -and $avgM -lt 0.8*$base)
+    $hot=($null -ne $maxT -and $maxT -ge 95)
+    $rows=@()
+    $ok=($cpuErr -eq 0 -and $ramErr -eq 0 -and -not $run.Cancel -and [int64]$run.RamMB -gt 0)
+    $what=('{0:N0} CPU checks on {1} threads in {2} s  •  {3:N0} MB of RAM x {4} patterns' -f [int64]$run.Iterations,$threads,$CpuSeconds,[int64]$run.RamMB,[int64]$run.RamPasses)
+    $name=if($run.Cancel){'Stability test: stopped'}elseif($ok){'Stability test passed: no errors'}else{'Stability test FOUND ERRORS: {0} CPU, {1} RAM' -f $cpuErr,$ramErr}
+    $adv=if($ok){'Every calculation gave the right answer and every RAM pattern read back correctly. For a much longer check (an hour or more, the graphics card, the power supply) use OCCT.'}elseif($cpuErr -gt 0){'The processor gave wrong answers under full load. That makes games and programs crash. Usual causes: too hot (clean the fans, use a laptop stand), an overclock or undervolt (go back to default in the BIOS or the tuning app), or failing hardware.'}else{'RAM returned wrong values. That causes crashes, blue screens and damaged files. Run Windows Memory Diagnostic (search for it in Start) or MemTest86 to confirm; if a RAM overclock / XMP is on, try without it; if errors stay, replace the faulty stick.'}
+    $rows+=[pscustomobject]@{Name=$name;Text=$what;Advice=$adv;State=$(if($run.Cancel){'Info'}elseif($ok){'Good'}else{'Bad'});StateText=$(if($run.Cancel){'Stopped'}elseif($ok){'Stable'}else{'Errors'});Area='Speed';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText=''}
+    if($mhz.Count -or $null -ne $maxT){
+        $clock=if($avgM -gt 0){'{0:N1} GHz average (lowest {1:N1})' -f ($avgM/1000),($minM/1000)}else{'clock not readable'}
+        $rows+=[pscustomobject]@{Name=('Under full load: {0}{1}' -f $clock,$(if($null -ne $maxT){', hottest {0:N0} °C' -f $maxT}else{''}));Text=$(if($throttle){'The processor slowed down under load - it is throttling (heat or power limits).'}elseif($hot){'Very hot under load.'}else{'Clock speed held up and temperatures stayed in range.'});Advice='Laptops usually run 80-95 °C under full load; above 95 °C, or a clock that drops far below the base speed, means the cooling cannot keep up: clean the vents and fans, raise the back of the laptop, keep it on a hard surface, and plug in the charger. The temperature is what Windows reports (thermal zone); dedicated tools may show the hottest core a little higher.';State=$(if($throttle -or $hot){'Warning'}else{'Good'});StateText=$(if($throttle){'Throttling'}elseif($hot){'Hot'}else{'OK'});Area='Speed';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText=''}
+    }
+    return [pscustomobject]@{Items=$rows;Ok=$ok;CpuErrors=$cpuErr;RamErrors=$ramErr;MaxTemp=$maxT;AvgMHz=$avgM}
 }

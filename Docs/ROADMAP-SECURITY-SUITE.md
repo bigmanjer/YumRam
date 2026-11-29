@@ -48,6 +48,38 @@ and YUMRAM connects a VPN by itself.
 - The existing check (what websites see, leak detection) confirms the tunnel works.
 - Own VPN servers: not planned, because of the cost and the legal responsibility.
 
+## Our own VPN and antivirus, and a paid version (2026-11-29)
+
+**YUMRAM stays free.** Nothing becomes paid unless the owner decides so; until then every feature stays free and donations are voluntary. This section only records the options for that later decision: YUMRAM's own VPN and antivirus, and what a paid part *could* be. What it really takes, cheapest path first:
+
+**Can YUMRAM be sold under GPLv3?** Yes. The GPL allows charging for downloads, installers, support and services.
+What it does not allow is stopping people from sharing the source code. BMJ Software owns all of YUMRAM's code
+(there are no outside contributors yet), so BMJ can also put future paid-only parts under a different licence, as
+long as they contain no one else's GPL code. ClamAV stays a separate GPLv2 program that YUMRAM ships and calls. The
+usual way to earn from open-source security apps is to **charge for a service, not for the code**: VPN servers,
+cloud threat lookups, priority support.
+
+**Own antivirus - realistic steps**
+1. Now: ClamAV engine + YUMRAM's own extras (done: USB check, weekly scan, download watch, quarantine, VirusTotal).
+2. Next: "YUMRAM Shield" in user mode - ClamAV's daemon (clamd) kept loaded, a file watcher on Downloads / Desktop /
+   USB drives that scans new programs the moment they appear, YARA rules and a malware-hash feed (MalwareBazaar,
+   free). No driver needed, works today.
+3. Real-time blocking *before* a file runs (like Defender or Bitdefender) needs a **kernel minifilter driver**.
+   Windows only loads drivers signed by Microsoft (an EV code-signing certificate of roughly USD 300-600 a year, plus
+   Microsoft's attestation signing), and replacing Windows Security as the registered antivirus also needs Microsoft's
+   antimalware programme (MVI) and AV-TEST/AV-Comparatives results. That is a company-sized step, so it comes last.
+
+**Own VPN - realistic steps**
+1. Now: YUMRAM checks and connects the VPN you already have (done: Proton / Mullvad detection, leak check).
+2. Own VPN app: WireGuard (fast, free, open source; wireguard-nt runs on Windows). YUMRAM can bring up a tunnel from
+   a WireGuard config with no extra software.
+3. Own VPN *service*: servers (about USD 5-10 a month each at Hetzner, OVH or Vultr; you need several countries),
+   an account and payment system, a no-logs privacy policy, abuse handling and a company in a privacy-friendly
+   country. Once it pays for itself, this is the natural **paid part** of YUMRAM ("YUMRAM VPN"). A cheaper start is a
+   partner or affiliate deal with an existing no-logs VPN (Mullvad, Proton, IVPN) while YUMRAM grows.
+
+**Suggested order:** Shield (user mode) → WireGuard connect for configs you bring → partner VPN → own VPN servers
+as the paid service → kernel driver only when there is a company and budget behind it.
 ## Licence
 - Recommended for YUMRAM: **GNU GPLv3** (a desktop program; copyleft, so nobody can make a closed copy). AGPLv3 adds
   rules for programs run as a web service, which YUMRAM is not, though it would do no harm.

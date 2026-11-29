@@ -201,6 +201,20 @@ function Invoke-YumWingetUpgrade {
     } finally { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
 }
 
+function Get-YumWingetHomepage {
+    # The program's official page from winget's catalogue (Homepage, else Publisher Url) - https only. '' when unknown.
+    param([Parameter(Mandatory=$true)][string]$Winget,[Parameter(Mandatory=$true)][string]$Id)
+    if(-not (Test-YumWingetId $Id)){ return '' }
+    try{
+        $prev=[Console]::OutputEncoding; [Console]::OutputEncoding=[Text.Encoding]::UTF8
+        $out=@(& $Winget show --id $Id --exact --accept-source-agreements --disable-interactivity 2>$null); [Console]::OutputEncoding=$prev
+        foreach($label in 'Homepage','Publisher Url'){
+            foreach($l in $out){ $m=[regex]::Match([string]$l,('^\s*{0}:\s*(https://\S+)\s*$' -f [regex]::Escape($label))); if($m.Success){ return $m.Groups[1].Value } }
+        }
+    }catch{}
+    return ''
+}
+
 function Get-YumWingetElevatedScript {
     # Runs as administrator (Windows asks once): the same winget upgrades for the programs that needed it.
     return @'

@@ -4,6 +4,31 @@
 # 5.21.0: Health check page (Core\HealthCheck.ps1 does the work in a background runspace). The score card has its own
 # progress bar (Intelligence style), so the shell's shared bar stays hidden here.
 
+# 5.27.0 (user: "a simplified view and a detailed one - simple for people who don't really know computers, detailed for
+# people like me"): Simple shows only what needs you, in plain words, plus one line for everything that is fine;
+# Detailed shows every check with all its numbers. One setting for Health check and Security, remembered.
+function Get-YumViewMode { $m=''; try{ $m=[string]$script:Yum.Config['ViewMode'] }catch{}; if($m -eq 'Detailed'){ return 'Detailed' }; return 'Simple' }
+function Select-YumSimpleRows {
+    param([object[]]$Rows,[string]$What='checks')
+    $all=@($Rows | Where-Object { $null -ne $_ })
+    $need=@($all | Where-Object { [string]$_.State -in 'Bad','Warning' -or ($null -ne $_.PSObject.Properties['Known'] -and [bool]$_.Known) -or [string]$_.Area -eq 'Speed' })
+    $fine=$all.Count-$need.Count
+    if($fine -gt 0){ $need+=[pscustomobject]@{Area='';Name=$(if($need.Count){'{0} other {1} are fine' -f $fine,$What}else{'All {0} {1} are fine' -f $fine,$What});State='Good';StateText='All good';Text='Switch to Detailed view (top right) to see each one with its numbers.';Advice='Nothing to do here. Detailed view lists every check with what YUMRAM measured.';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText='';Action='';Data=$null;Summary=$true} }
+    return $need
+}
+function Update-YumViewModeButtons {
+    $mode=Get-YumViewMode
+    foreach($k in 'Health','Security'){ try{ $pg=$script:Yum.Pages[$k]; if($pg -and $pg.Window.Tag){ $b=$pg.Window.Tag.Ui['ViewMode']; if($b){ $b.Content=$(if($mode -eq 'Simple'){'Detailed view'}else{'Simple view'}) } } }catch{} }
+}
+function Switch-YumViewMode {
+    $new=if((Get-YumViewMode) -eq 'Simple'){'Detailed'}else{'Simple'}
+    Update-YumConfigValue -Name ViewMode -Value $new
+    try{ $pg=$script:Yum.Pages['Health']; if($pg -and $pg.Window.Tag){ Update-YumHealthView -State $pg.Window.Tag } }catch{}
+    try{ $pg=$script:Yum.Pages['Security']; if($pg -and $pg.Window.Tag){ Update-YumSecurityList -State $pg.Window.Tag } }catch{}
+    Update-YumViewModeButtons
+    try{ Show-YumToast -Text $(if($new -eq 'Simple'){'Simple view: only what needs you'}else{'Detailed view: every check with its numbers'}) }catch{}
+}
+
 function Update-YumHealthView {
     param([hashtable]$State)
     $ui=$State.Ui; $r=$State['Report']
@@ -11,6 +36,7 @@ function Update-YumHealthView {
     $rows=@(); if($r){ $rows=@(@($r.Items) | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf(@($r.Items),$_) }}) }
     # 5.24.0: the speed & latency test's lines come after the health lines (they do not change the score).
     $speed=@($State['SpeedRows'] | Where-Object { $null -ne $_ }); if($speed.Count){ $rows=@($rows+$speed) }
+    if((Get-YumViewMode) -eq 'Simple'){ $rows=@(Select-YumSimpleRows -Rows $rows -What 'checks') }
     $sel=$ui.Items.SelectedItem
     $ui.Items.ItemsSource=$null; $ui.Items.ItemsSource=$rows
     if($null -ne $sel){ $pick=$rows | Where-Object { $_.Name -eq $sel.Name } | Select-Object -First 1; if($pick){ $ui.Items.SelectedItem=$pick } }
@@ -34,6 +60,9 @@ function Update-YumHealthExplanation {
     $ui.ExplainTitle.Text=[string]$i.Name; $ui.ExplainText.Text=[string]$i.Text
     $ui.ExplainAdviceLabel.Visibility=$(if([string]$i.Advice){'Visible'}else{'Collapsed'}); $ui.ExplainAdvice.Text=[string]$i.Advice
     $ui.Act.Visibility=$(if([string]$i.Page){'Visible'}else{'Collapsed'}); $ui.Act.Content=[string]$i.ActionText; $ui.Act.Tag=$State
+    # 5.27.0: mark a problem you cannot fix now as known (it stops lowering the score) / count it again.
+    $isKnown=$false; $orig=''; try{ $isKnown=[bool]$i.Known; $orig=[string]$i.OriginalState }catch{}
+    $ui.Known.Visibility=$(if($isKnown -or $orig -in 'Bad','Warning'){'Visible'}else{'Collapsed'}); $ui.Known.Content=$(if($isKnown){'Count it again'}else{'Mark as known problem'}); $ui.Known.Tag=$State
 }
 
 function Start-YumHealthCheck {
@@ -47,7 +76,7 @@ function Start-YumHealthCheck {
     $ps=[powershell]::Create()
     [void]$ps.AddScript({
         param([string]$Root,$Y,$P)
-        $mods=@('Core\TypeCache.ps1','Core\Logging.ps1','Core\Config.ps1','Core\Intelligence.ps1','Core\Native.ps1','Core\Safety.ps1','Core\ProcessGuide.ps1','Core\Purpose.ps1','Core\Startup.ps1','Core\Elevation.ps1','Core\WindowsBloat.ps1','Core\DiskCleanup.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\Vpn.ps1','Core\ClamAv.ps1','Core\DeviceUpdates.ps1','Core\HealthCheck.ps1')
+        $mods=@('Core\TypeCache.ps1','Core\Logging.ps1','Core\Config.ps1','Core\Intelligence.ps1','Core\Native.ps1','Core\Safety.ps1','Core\ProcessGuide.ps1','Core\Purpose.ps1','Core\Startup.ps1','Core\StartupDelay.ps1','Core\Elevation.ps1','Core\WindowsBloat.ps1','Core\DiskCleanup.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\Vpn.ps1','Core\ClamAv.ps1','Core\DeviceUpdates.ps1','Core\HealthCheck.ps1')
         foreach($m in $mods){ $f=Join-Path $Root $m; if(Test-Path -LiteralPath $f){ try{ . $f }catch{} } }
         $script:Yum=$Y
         Get-YumHealthReport -Progress $P
@@ -97,10 +126,42 @@ function Start-YumSpeedTest {
     $t.Start()
 }
 
+function Start-YumStabilityRun {
+    # 5.27.0: YUMRAM's own CPU / RAM stability test in the background; the score card's bar shows its progress.
+    param([hashtable]$State)
+    if([bool]$State['SpeedBusy'] -or [bool]$State['Busy']){ return }
+    $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,"Run the stability test now?`n`nFor about 2 minutes the processor runs at full load (fans get loud) and part of the free RAM is tested. Save your work first; you can keep using the PC, it will just be slow.",'YUMRAM - Stability test',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+    if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+    $ui=$State.Ui; $State.SpeedBusy=$true; $ui.SpeedTest.IsEnabled=$false; $ui.Reload.IsEnabled=$false
+    $pr=[hashtable]::Synchronized(@{Done=0;Total=100;Step='Starting…';Cancel=$false})
+    $ui.Status.Text='STABILITY TEST RUNNING'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=2
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,$Y,$P) foreach($m in 'Core\TypeCache.ps1','Core\Logging.ps1','Core\LiveReadings.ps1','Core\Benchmark.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; Invoke-YumStabilityTest -Progress $P }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($pr)
+    $h=$ps.BeginInvoke()
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(500); $t.Tag=@{State=$State;Ps=$ps;Handle=$h;P=$pr}
+    $t.Add_Tick({param($s,$e)
+        $c=$s.Tag; $st=$c.State; $ui=$st.Ui
+        if(-not $c.Handle.IsCompleted){ $ui.Bar.Value=[math]::Min(98,100.0*[int]$c.P.Done/[math]::Max(1,[int]$c.P.Total)); $ui.Detail.Text=('Stability test: {0}  ({1} s)' -f $c.P.Step,[int]$c.P.Done); return }
+        $s.Stop(); $res=$null; try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Stability test failed' -Exception $_.Exception }catch{} }; try{ $c.Ps.Dispose() }catch{}
+        $st.SpeedBusy=$false; $ui.SpeedTest.IsEnabled=$true; $ui.Reload.IsEnabled=$true
+        if($null -ne $res){
+            $keep=@($st['SpeedRows'] | Where-Object { $null -ne $_ -and [string]$_.Page -ne 'stability' -and [string]$_.Name -notmatch '^(Stability test|Under full load)' })
+            $st.SpeedRows=@(@($res.Items)+$keep)
+            $ui.Details.Text=[string]@($res.Items)[0].Name
+            try{ Show-YumToast -Text ([string]@($res.Items)[0].Name) }catch{}
+            try{ Write-YumLog ('Stability test: {0} (CPU errors {1}, RAM errors {2}, hottest {3})' -f [string]@($res.Items)[0].Name,$res.CpuErrors,$res.RamErrors,$res.MaxTemp) }catch{}
+        } else { $ui.Details.Text='The stability test stopped - see the log.' }
+        Update-YumHealthView -State $st
+        try{ $first=@($st.SpeedRows)[0]; if($first){ $ui.Items.SelectedItem=$first; $ui.Items.ScrollIntoView($first) } }catch{}
+    })
+    $t.Start()
+}
+
 function Invoke-YumHealthAction {
     # A line's button: a YUMRAM page, or (5.24.0) run a program / install one with winget / open a web page.
     param([hashtable]$State,$Item)
     $pg=[string]$Item.Page; if(-not $pg){ return }
+    if($pg -eq 'stability'){ Start-YumStabilityRun -State $State; return }
     if($pg -like 'run:*'){ Start-Process -FilePath $pg.Substring(4); return }
     if($pg -like 'url:*'){ Start-Process $pg.Substring(4); return }
     if($pg -like 'winget:*'){
@@ -132,12 +193,23 @@ function Show-YumHealth {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Health.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','SpeedTest','Score','ScoreLabel','Status','Detail','Counts','Bar','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Health page control missing: $n" } }
+        foreach($n in 'Items','Reload','SpeedTest','Known','ViewMode','Score','ScoreLabel','Status','Detail','Counts','Bar','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Health page control missing: $n" } }
         $state=@{Window=$window;Ui=$ui;Report=$null;Busy=$false;Progress=$null;Started=(Get-Date);SpeedRows=@();SpeedBusy=$false}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','SpeedTest','Act','Close'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','SpeedTest','Known','ViewMode','Act','Close'){ $ui[$c].Tag=$state }
+        $ui.ViewMode.Content=$(if((Get-YumViewMode) -eq 'Simple'){'Detailed view'}else{'Simple view'}); $ui.ViewMode.Add_Click({param($s,$e) try{ Switch-YumViewMode }catch{} })
         $ui.Items.Add_SelectionChanged({param($s,$e) try{ Update-YumHealthExplanation -State $s.Tag }catch{} })
         $ui.Act.Add_Click({param($s,$e) try{ $i=$s.Tag.Ui.Items.SelectedItem; if($i -and [string]$i.Page){ Invoke-YumHealthAction -State $s.Tag -Item $i } }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
+        $ui.Known.Add_Click({param($s,$e) try{
+            $st=$s.Tag; $i=$st.Ui.Items.SelectedItem; $r=$st['Report']; if($null -eq $i -or $null -eq $r){ return }
+            $mark=-not [bool]$i.Known
+            Set-YumHealthKnown -Item $i -Known $mark
+            $items=@(Set-YumHealthKnownStates -Items @($r.Items)); $sc=Get-YumHealthScore -Items $items
+            $st.Report=[pscustomobject]@{Items=$items;Score=$sc.Score;Label=$sc.Label;Bad=$sc.Bad;Warning=$sc.Warning;Checked=$r.Checked}
+            try{ Save-YumHealthLast -Report $st.Report }catch{}; $script:Yum['LastHealthLink']=[datetime]::MinValue; try{ Update-YumHealthLink }catch{}; try{ $script:Yum['NavBadgeRefresh']=[datetime]::MinValue; Update-YumNavBadges }catch{}
+            Update-YumHealthView -State $st; Update-YumHealthExplanation -State $st
+            $st.Ui.Details.Text=$(if($mark){'"{0}" is marked as a known problem - health score now {1}.' -f $i.Name,$sc.Score}else{'"{0}" counts again - health score now {1}.' -f $i.Name,$sc.Score})
+        }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
         $ui.SpeedTest.Add_Click({param($s,$e) try{ Start-YumSpeedTest -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
         $ui.Reload.Add_Click({param($s,$e) try{ Start-YumHealthCheck -State $s.Tag }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })

@@ -11,7 +11,7 @@ function New-YumHealthItem {
     param([string]$Area,[string]$Name,[string]$State,[string]$Text,[string]$Advice='',[string]$Page='',[string]$StateText='',[int]$Count=0)
     if(-not $StateText){ $StateText=switch($State){'Good'{'Good'};'Warning'{'Worth a look'};'Bad'{'Fix this'};default{'Info'}} }
     $pt=if($Page -and (Get-Command Get-YumPageTitle -ErrorAction SilentlyContinue)){ Get-YumPageTitle -Key $Page }else{ $Page }
-    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;StateText=$StateText;Text=$Text;Advice=$Advice;Page=$Page;ActionText=$(if($Page){'Open {0} ›' -f $pt}else{''});Count=$Count}
+    [pscustomobject]@{Area=$Area;Name=$Name;State=$State;StateText=$StateText;Text=$Text;Advice=$Advice;Page=$Page;ActionText=$(if($Page){'Open {0} ›' -f $pt}else{''});Count=$Count;Known=$false;OriginalState=$State;OriginalStateText=$StateText;OriginalAdvice=$Advice}
 }
 
 function Get-YumHealthScore {
@@ -65,6 +65,13 @@ function Get-YumDriveHealth {
 
 function Test-YumRestartPending {
     foreach($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'){ if(Test-Path -LiteralPath $k){ return $true } }
+    # 5.27.0 (found while fixing the OpenOffice update): Windows also queues files to replace at the next start
+    # (PendingFileRenameOperations) - installers see that as "restart pending" and can fail with 1603. Only files in
+    # Windows or Program Files count; deleting leftover Temp files at the next start is routine.
+    try{
+        $ops=@((Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction Stop).PendingFileRenameOperations | Where-Object { $_ })
+        if(@($ops | Where-Object { [string]$_ -match '(?i)\\Windows\\|\\Program Files' }).Count){ return $true }
+    }catch{}
     return $false
 }
 
@@ -171,6 +178,15 @@ function Get-YumHealthReport {
         if($ip.Count){ New-YumHealthItem 'Programs' ('{0} background program{1} idle, holding {2:N0} MB' -f $ip.Count,$(if($ip.Count -eq 1){''}else{'s'}),$mb) $(if($mb -ge 500){'Warning'}else{'Info'}) (($ip | Select-Object -First 5 | ForEach-Object { '{0} ({1} MB)' -f $_.Label,$_.MB }) -join ', ') 'No window, and almost no work since they started (under 0.1 % of the processor) - yet they keep their memory. If you do not need them always running, turn off their start with Windows on the Startup apps page, or close them from the tray.' 'Startup' -Count $ip.Count }
         if(-not $sv.Count -and -not $ip.Count){ New-YumHealthItem 'Windows' 'Nothing runs for nothing' 'Good' 'No services for missing hardware, and no idle background programs holding memory.' }
     }
+    # 5.27.0: how long after sign-in the PC is ready (YUMRAM times it every time Windows starts).
+    & $add 'Start-up speed' {
+        $rs=$null; try{ $rs=Get-YumReadySummary }catch{}
+        if($rs -and [int]$rs.Count -gt 0){
+            $sec=[int]$rs.Average
+            $st=if($sec -le 45){'Good'}elseif($sec -lt 90){'Info'}else{'Warning'}
+            New-YumHealthItem 'Startup' ('Ready {0} s after you sign in' -f $sec) $st ([string]$rs.Text) $(if($st -eq 'Good'){'Quick start.'}else{'Turn off apps you do not need at sign-in, or let YUMRAM start them a minute later ("Start 1 minute after sign-in" on the Startup apps page) - the desktop is usable sooner and they still open.'}) 'Startup' $(if($st -eq 'Good'){'Quick'}elseif($st -eq 'Info'){'OK'}else{'Slow start'})
+        }
+    }
     & $add 'Installed programs' {
         $br=@(Get-YumInstalledPrograms | Where-Object { [bool]$_.Broken })
         if($br.Count){ New-YumHealthItem 'Programs' ('{0} broken uninstall entr{1}' -f $br.Count,$(if($br.Count -eq 1){'y'}else{'ies'})) 'Info' (($br | Select-Object -First 3 | ForEach-Object Name) -join ', ') 'The program is gone but its entry stayed in the list. Clean it up on the Uninstall page.' 'Uninstaller' 'Optional' }
@@ -187,6 +203,44 @@ function Get-YumHealthReport {
         catch{ $items.Add((New-YumHealthItem 'YUMRAM' ('{0}: not checked' -f $c.Step) 'Info' $_.Exception.Message)) }
         if($Progress){ $Progress.Done=[int]$Progress.Done+1 }
     }
-    $score=Get-YumHealthScore -Items $items.ToArray()
+    $arr=@(Set-YumHealthKnownStates -Items $items.ToArray())   # 5.27.0: problems you marked as known do not lower the score
+    $score=Get-YumHealthScore -Items $arr
+    $items=New-Object System.Collections.Generic.List[object]; foreach($x in $arr){ $items.Add($x) }
     return [pscustomobject]@{Items=$items.ToArray();Score=$score.Score;Label=$score.Label;Bad=$score.Bad;Warning=$score.Warning;Checked=(Get-Date)}
+}
+
+# 5.27.0 (user: "battery being worn is an issue I can't fix right now - an ignore button, or mark it so the user knows it
+# is a problem but it should not affect PC health"; like Windows Security's Dismiss and CCleaner's Ignore): a problem you
+# mark as known stays in the list, labelled "Known problem", but no longer lowers the score. One click counts it again.
+function Get-YumHealthItemKey { param($Item) return ('{0}|{1}' -f [string]$Item.Area,(([string]$Item.Name) -replace '[\d.,%]+','#').Trim()).ToLowerInvariant() }
+function Get-YumHealthKnownPath { return (Join-Path ([string]$script:Yum.ConfigDirectory) 'health-known.json') }
+function Get-YumHealthKnown { try{ $p=Get-YumHealthKnownPath; if([IO.File]::Exists($p)){ $o=Get-Content -LiteralPath $p -Raw | ConvertFrom-Json; return @(@($o) | ForEach-Object { $_ } | Where-Object { $null -ne $_ }) } }catch{}; return @() }
+function Set-YumHealthKnown {
+    param([Parameter(Mandatory=$true)]$Item,[bool]$Known=$true)
+    $k=Get-YumHealthItemKey $Item
+    $list=@(Get-YumHealthKnown | Where-Object { [string]$_.Key -ne $k })
+    if($Known){ $list+=[pscustomobject]@{Key=$k;Name=[string]$Item.Name;Since=(Get-Date).ToString('o')} }
+    [IO.File]::WriteAllText((Get-YumHealthKnownPath),(ConvertTo-Json -InputObject @($list) -Depth 3),(New-Object Text.UTF8Encoding $false))
+}
+function Set-YumHealthKnownStates {
+    # Marks matching problems as known (State Info, "Known problem") and un-marks the rest; returns the items.
+    param([object[]]$Items)
+    $known=@{}; foreach($x in @(Get-YumHealthKnown)){ $known[[string]$x.Key]=$x }
+    foreach($i in @($Items)){
+        if($null -eq $i){ continue }
+        foreach($n in 'Known','OriginalState','OriginalStateText','OriginalAdvice'){ if($null -eq $i.PSObject.Properties[$n]){ $i | Add-Member -NotePropertyName $n -NotePropertyValue $(if($n -eq 'Known'){$false}elseif($n -eq 'OriginalState'){[string]$i.State}elseif($n -eq 'OriginalAdvice'){[string]$i.Advice}else{[string]$i.StateText}) -Force } }
+        $k=Get-YumHealthItemKey $i
+        $isProblem=([string]$i.OriginalState -in 'Bad','Warning')
+        if($isProblem -and $known.ContainsKey($k)){
+            if(-not [bool]$i.Known){
+                $since=''; try{ $since=' on {0}' -f ([datetime]$known[$k].Since).ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture) }catch{}
+                $i.Known=$true; $i.State='Info'; $i.StateText='Known problem'
+                $i.Advice=('You marked this as a known problem{0}, so it no longer lowers the health score. It is still a real problem - fix it when you can. ' -f $since)+[string]$i.OriginalAdvice
+            }
+        } elseif([bool]$i.Known){
+            $i.Known=$false; $i.State=[string]$i.OriginalState; $i.StateText=[string]$i.OriginalStateText
+            $i.Advice=[string]$i.OriginalAdvice
+        }
+    }
+    return @($Items)
 }

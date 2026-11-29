@@ -811,6 +811,33 @@ function Show-YumSettings {
     }catch{Write-YumLogException -Context 'Settings dialog failed' -Exception $_.Exception;Show-YumMessage -Message $_.Exception.Message -Title 'YUMRAM - Settings Error' -Buttons 'OK' -Icon 'Error'}
 }
 
+function Get-YumDonateGoalText {
+    # 5.27.0: the current donation goal (Config DonateGoalText; the business side words it). 'off' hides it.
+    $g=''; try{ $g=([string]$script:Yum.Config['DonateGoalText']).Trim() }catch{}
+    if($g -eq 'off'){ return '' }
+    if(-not $g){ $g='Help us reach Goal 1: our own domain ($20)' }
+    if($g.Length -gt 120){ $g=$g.Substring(0,120) }
+    return $g
+}
+
+function Invoke-YumSupportNote {
+    # 5.27.0: after "Free RAM" frees 1 GB or more while you are looking, at most once a week, never in the first
+    # 10 minutes after start, never during a game: one short, honest note. Off in About. Nothing is sent anywhere.
+    param([double]$GainGB)
+    try{
+        if($GainGB -lt 1.0 -or -not (Get-YumDonateUrl)){ return }
+        if($script:Yum.Config['SupportNotes'] -eq $false){ return }
+        if(-not $script:Yum.Window -or -not $script:Yum.Window.IsVisible){ return }
+        if($null -eq $script:Yum['StartedAt'] -or ((Get-Date)-[datetime]$script:Yum['StartedAt']).TotalMinutes -lt 10){ return }
+        try{ if($script:Yum.Snapshot -and $script:Yum.Snapshot.Game -and [bool]$script:Yum.Snapshot.Game.Detected){ return } }catch{}
+        $last=[datetime]::MinValue; try{ if($script:Yum.Config['SupportNoteAt']){ $last=[datetime]$script:Yum.Config['SupportNoteAt'] } }catch{}
+        if(((Get-Date)-$last).TotalDays -lt 7){ return }
+        Update-YumConfigValue -Name SupportNoteAt -Value ((Get-Date).ToString('o'))
+        $goal=Get-YumDonateGoalText
+        Show-YumToast -Text ('Freed {0:N1} GB. YUMRAM is free and ad-free - if it helps you, you can support it in About.{1}' -f $GainGB,$(if($goal){' '+$goal+'.'}else{''}))
+    }catch{}
+}
+
 function Get-YumDonateUrl {
     # 5.21.1: the "Support YUMRAM" link (Config DonateUrl). Only https links to known donation sites are used, so a
     # wrong or tampered setting can never send people somewhere else. '' = no button.
@@ -845,6 +872,10 @@ function Show-YumAbout {
         $window.FindName('OpenProject').Add_Click({try{Start-Process 'https://github.com/bmjsoftware/YumRam'}catch{}})
         $rp=$window.FindName('ReportProblem');if($null -ne $rp){$rp.Add_Click({[void](Open-YumReportProblem)})}
         # 5.21.1: donation button - only shown when a donation link is set (Config DonateUrl), only known donation sites.
+        # 5.27.0 (business side: first donations matter): the current goal, worded in config (DonateGoalText), and the
+        # switch for the occasional support note.
+        try{ $g=$window.FindName('DonateGoal'); $gt=Get-YumDonateGoalText; if($g -and $gt -and (Get-YumDonateUrl)){ $g.Text=('♥ '+$gt); $g.Visibility='Visible' } }catch{}
+        try{ $sn=$window.FindName('SupportNotes'); if($sn){ if(-not (Get-YumDonateUrl)){ $sn.Visibility='Collapsed' }; $sn.IsChecked=($script:Yum.Config['SupportNotes'] -ne $false); $sn.Add_Click({param($s,$e) try{ Update-YumConfigValue -Name SupportNotes -Value ([bool]$s.IsChecked) }catch{} }) } }catch{}
         try{ $dn=$window.FindName('Donate'); $du=Get-YumDonateUrl; if($null -ne $dn -and $du){ $dn.Visibility='Visible'; $dn.Tag=$du; $dn.ToolTip=('YUMRAM is free. If it helps you, you can support it: {0}' -f $du); $dn.Add_Click({param($s,$e) try{ Start-Process ([string]$s.Tag) }catch{} }) } }catch{}
         try{
             $us=$window.FindName('UpdateStatus');$cu=$window.FindName('CheckUpdates')

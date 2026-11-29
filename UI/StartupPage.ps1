@@ -10,7 +10,11 @@ function ConvertTo-YumStartupRow {
     if($App.ApprovedKey -eq 'StoreTask'){$sub+='Store app'}elseif($App.ApprovedKey -eq 'ScheduledTask'){$sub+='runs when you sign in (task)'}
     if(-not $App.Enabled -and $null -ne $App.DisabledAt){$sub+=('off since {0:d MMM yyyy}' -f $App.DisabledAt)}
     $mem=if($App.Running){if([double]$App.MemoryMB -ge 1024){'{0:N1} GB' -f ([double]$App.MemoryMB/1024)}else{'{0:N0} MB' -f [double]$App.MemoryMB}}else{'—'}
-    $App | Add-Member -NotePropertyName StateText -NotePropertyValue $(if($App.Enabled){'On'}else{'Off'}) -Force
+    # 5.27.0: an app YUMRAM opens a minute after sign-in is off in Windows' list, but it still starts - say so.
+    $late=$false; try{ $late=Test-YumAppDelayed $App }catch{}
+    if($late){ $sub+='YUMRAM opens it 1 minute after sign-in' }
+    $App | Add-Member -NotePropertyName Delayed -NotePropertyValue $late -Force
+    $App | Add-Member -NotePropertyName StateText -NotePropertyValue $(if($late){'Later'}elseif($App.Enabled){'On'}else{'Off'}) -Force
     $App | Add-Member -NotePropertyName SubTitle -NotePropertyValue ($sub -join '  •  ') -Force
     $App | Add-Member -NotePropertyName MemoryText -NotePropertyValue $mem -Force
     # 5.15.2: say plainly what to do (user report: hard to tell recommended / your call / keep).
@@ -34,7 +38,8 @@ function Update-YumStartupList {
     $ramMB=[double](@($on|Measure-Object -Property MemoryMB -Sum).Sum)
     $ui.SumRam.Text=if($ramMB -ge 1024){'{0:N1} GB' -f ($ramMB/1024)}else{'{0:N0} MB' -f $ramMB}
     $ui.SumSuggest.Text=[string]@($on|Where-Object{$_.Suggestion -eq 'Turn off'}).Count
-    $ui.Details.Text=('{0} startup apps found • same list and on/off switch as Task Manager • checked {1:T}' -f $apps.Count,(Get-Date))
+    $ready=$null; try{ $ready=Get-YumReadySummary }catch{}
+    $ui.Details.Text=('{0} startup apps found • same list and on/off switch as Task Manager{2} • checked {1:T}' -f $apps.Count,(Get-Date),$(if($ready -and $ready.Text){' • '+$ready.Text}else{''}))
     if($KeepName){ foreach($a in $apps){ if(('{0}|{1}|{2}' -f $a.HiveName,$a.ApprovedKey,$a.Name) -eq $KeepName){ $ui.Items.SelectedItem=$a; break } } }
     Update-YumStartupExplanation -State $State
 }
@@ -88,6 +93,17 @@ function Update-YumStartupExplanation {
         $ui.Toggle.IsEnabled=$true
         $ui.Toggle.ToolTip='Start this program with Windows again.'
     }
+    # 5.27.0: start later (YUMRAM opens it a minute after sign-in) / start normally again.
+    $late=$false; try{ $late=[bool]$a.Delayed }catch{}
+    if($late){
+        $ui.ExplainSub.Text=('{0}  •  YUMRAM opens it about a minute after you sign in' -f $a.Publisher)
+        $ui.ExplainEffect.Text='Windows no longer starts it during sign-in (that keeps the start quick); YUMRAM opens it a minute later, once the desktop is ready. "Start normally" puts it back exactly as it was.'
+        $ui.StartLater.Content='Start normally (with Windows)'; $ui.StartLater.Visibility='Visible'; $ui.StartLater.IsEnabled=$true
+        $ui.Toggle.Content='Turn off at startup'; $ui.Toggle.IsEnabled=$false; $ui.Toggle.ToolTip='First press "Start normally", then turn it off if you do not want it at all.'
+    } else {
+        $can=$false; try{ $can=([bool]$a.Enabled -and (Test-YumCanDelay $a)) }catch{}
+        $ui.StartLater.Content='Start 1 minute after sign-in'; $ui.StartLater.Visibility=$(if($can){'Visible'}else{'Collapsed'}); $ui.StartLater.IsEnabled=$can
+    }
     if([bool]$a.NeedsAdmin -and -not (Test-YumIsElevated)){$ui.Toggle.IsEnabled=$false;$ui.Toggle.ToolTip='This one starts for all users; run YUMRAM as administrator to change it.'}
 }
 
@@ -96,10 +112,11 @@ function Show-YumStartupApps {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Startup.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','AdminPill','AdminText','SumOn','SumOff','SumRam','SumSuggest','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainNow','ExplainEffect','ExplainPath','Toggle','OpenLocation','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Startup page control missing: $n"}}
+        foreach($n in 'Items','Reload','AdminPill','AdminText','SumOn','SumOff','SumRam','SumSuggest','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainNow','ExplainEffect','ExplainPath','Toggle','StartLater','OpenLocation','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Startup page control missing: $n"}}
         $state=@{Window=$window;Ui=$ui;Apps=@()}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','Toggle','OpenLocation','Close'){$ui[$c].Tag=$state}
+        foreach($c in 'Items','Reload','Toggle','StartLater','OpenLocation','Close'){$ui[$c].Tag=$state}
+        $ui.StartLater.Add_Click({param($s,$e) try{ $st=$s.Tag;$a=$st.Ui.Items.SelectedItem;if($null -eq $a){return}; $r=Set-YumStartupDelay -App $a -On (-not [bool]$a.Delayed); $st.Ui.Details.Text=[string]$r.Reason; try{ Show-YumToast -Text ([string]$r.Reason) }catch{}; if($r.Success){ Update-YumStartupList -State $st -KeepName (Get-YumStartupAppKey $a); $st.Ui.Details.Text=[string]$r.Reason } }catch{ $s.Tag.Ui.Details.Text=$_.Exception.Message } })   # 5.27.0
         if(Test-YumIsElevated){$ui.AdminPill.Visibility='Collapsed'}else{$ui.AdminText.Text='Not administrator: "all users" apps are read-only'}
         $ui.Items.Add_SelectionChanged({param($s,$e)try{Update-YumStartupExplanation -State $s.Tag}catch{}})
         $ui.Reload.Add_Click({param($s,$e)try{$sel=$s.Tag.Ui.Items.SelectedItem;$k=if($sel){'{0}|{1}|{2}' -f $sel.HiveName,$sel.ApprovedKey,$sel.Name}else{''};Update-YumStartupList -State $s.Tag -KeepName $k;Start-YumStartupExtras -State $s.Tag -KeepName $k}catch{Write-YumLogException -Context 'Startup list reload failed' -Exception $_.Exception}})
