@@ -1,0 +1,62 @@
+name: release
+
+# Builds a YUMRAM release on GitHub's own Windows machines (not on a PC): on a version tag (v5.26.0 ...) or by hand.
+# Checks VERSION matches the tag, runs every test, builds YUMRAM.exe, the zip and the installer, and attaches the zip,
+# YUMRAM-Setup-<version>.exe and SHA256SUMS.txt to the GitHub release (creating it from
+# Docs/History/RELEASE_NOTES_<version>.md when it does not exist yet). Code signing (SignPath) is added after acceptance.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build, e.g. v5.26.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: VERSION must match the tag
+        shell: powershell
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($v -ne $env:TAG.TrimStart('v')) { throw "VERSION is $v but the tag is $env:TAG" }
+          "Building YUMRAM $v"
+
+      - name: Run all tests (each in its own Windows PowerShell 5.1 process)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File Tests\Run-AllTests.ps1
+
+      - name: Build YUMRAM.exe, the zip, the installer and SHA256SUMS.txt
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Build-Release.ps1 -OutDir dist
+
+      # - name: Sign with SignPath (added after SignPath Foundation accepts the project)
+
+      - name: Attach the files to the GitHub release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          $files = @("dist\YUMRAM-$v.zip", "dist\YUMRAM-Setup-$v.exe", "dist\SHA256SUMS.txt")
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $notes = "Docs\History\RELEASE_NOTES_$v.md"
+            if (Test-Path $notes) { gh release create $env:TAG --title "YUMRAM $v" --notes-file $notes }
+            else { gh release create $env:TAG --title "YUMRAM $v" --generate-notes }
+          }
+          gh release upload $env:TAG @files --clobber
+          Get-Content dist\SHA256SUMS.txt

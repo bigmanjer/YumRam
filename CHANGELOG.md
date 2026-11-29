@@ -1,5 +1,23 @@
 # Changelog
 
+# YUMRAM 5.26.0 — DNS speed test and one-click switch
+
+Research this round: what CCleaner, Advanced SystemCare, Wise Care, Glary, O&O ShutUp10, WinUtil, Process Lasso,
+ISLC, Autoruns, Bulk Crap Uninstaller and GRC's DNS Benchmark offer that YUMRAM did not.
+
+- **DNS speed** (Security › Network; GRC DNS Benchmark / Wise Care's network optimizer): every new website starts with
+  a DNS lookup. *Test DNS speed* (about 10 seconds, read-only) measures your current DNS against Cloudflare, Google,
+  Quad9 and AdGuard - the median of real lookups straight to each server. When another one is clearly faster (25 %
+  and 15 ms), or one that also blocks malware is just as fast, one button switches the network you use (Windows asks
+  for permission), and **Undo** puts back exactly what you had - automatic from the router, or your own servers. A
+  VPN tunnel is never changed; YUMRAM explains that the VPN answers lookups while it is on.
+- **Version details on YUMRAM.exe and the installer**: Properties › Details now show version, BMJ Software and the
+  licence (taken from VERSION at build time) - needed for code signing, and Windows SmartScreen trusts it more.
+- **Releases built by GitHub** (`.github/workflows/release.yml`): a version tag builds YUMRAM on GitHub's own Windows
+  machines, runs every test and attaches the zip, installer and SHA256SUMS.txt - the step before code signing.
+- **Clearer Security wording**: the open-connections and SMBv1 lines say plainly that they are a local, read-only check
+  of this PC (YUMRAM never contacts or probes other computers).
+- **Donations**: PayPal added next to Donatr (GitHub's Sponsor button).
 # YUMRAM 5.25.1 — ClamAV checks USB drives and runs a weekly scan
 
 - **USB drives** (security suites' "scan removable drives"; opt-in in Security › ClamAV): a USB stick or memory card

@@ -52,8 +52,10 @@ try{
 $src=Join-Path $root 'Launcher\YumramLauncher.cs'
 $cscArgs=@('/nologo','/target:winexe','/optimize+','/platform:anycpu',('/out:"{0}"' -f $Out),('/win32icon:"{0}"' -f $ico),'/reference:System.Windows.Forms.dll','/reference:System.Management.dll')
 if(-not $AsInvoker){$cscArgs+=('/win32manifest:"{0}"' -f (Join-Path $root 'Launcher\YUMRAM.manifest'))}
-$cscArgs+=('"{0}"' -f $src)
+$verCs=& (Join-Path $PSScriptRoot 'New-VersionInfo.ps1')   # 5.26.0: version details from VERSION
+$cscArgs+=('"{0}"' -f $src),('"{0}"' -f $verCs)
 $cscOut=& $csc @cscArgs 2>&1
+try{ Remove-Item -LiteralPath $verCs -Force -ErrorAction SilentlyContinue }catch{}
 if($LASTEXITCODE -ne 0){throw ("csc failed:`n{0}" -f ($cscOut -join "`n"))}
 $h=(Get-FileHash -LiteralPath $Out -Algorithm SHA256).Hash
 Write-Host ('Built {0} ({1:N0} KB, SHA-256 {2}){3}' -f $Out,((Get-Item $Out).Length/1KB),$h,$(if($AsInvoker){' [no admin manifest]'}else{''}))

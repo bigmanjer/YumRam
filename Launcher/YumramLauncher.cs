@@ -25,7 +25,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("YUMRAM")]
 [assembly: AssemblyProduct("YUMRAM")]
 [assembly: AssemblyDescription("YUMRAM launcher and updater")]
-[assembly: AssemblyCompany("YUMRAM contributors")]
+[assembly: AssemblyCompany("BMJ Software")]
 
 static class YumramLauncher
 {

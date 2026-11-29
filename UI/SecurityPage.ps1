@@ -11,7 +11,7 @@ function Start-YumSecurityJob {
     $ps=[powershell]::Create()
     [void]$ps.AddScript({
         param([string]$Root,$Y,[string]$WorkText,$Arg)
-        foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Elevation.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\Vpn.ps1','Core\ClamAv.ps1'){ . (Join-Path $Root $m) }
+        foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Elevation.ps1','Core\Uninstaller.ps1','Core\Security.ps1','Core\Vpn.ps1','Core\ClamAv.ps1','Core\Dns.ps1'){ . (Join-Path $Root $m) }
         $script:Yum=$Y
         & ([scriptblock]::Create($WorkText)) $Arg
     }.ToString()).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($Work.ToString()).AddArgument($Argument)
@@ -51,7 +51,7 @@ function Get-YumSecuritySection {
 function Update-YumSecurityList {
     param([hashtable]$State)
     $ui=$State.Ui
-    $rows=@(@($State.Checks)+@($State.Net)+@($State.Exposure)+@($State.Threats)+@($State.Ext)+@($State.ClamFound)+@($State.Quarantine)+@($State.Privacy) | Where-Object { $null -ne $_ })
+    $rows=@(@($State.Checks)+@($State.Net)+@($State.Exposure)+@($State.Threats)+@($State.Ext)+@($State.ClamFound)+@($State.Quarantine)+@($State.Privacy)+@($State.Dns) | Where-Object { $null -ne $_ })
     # Problems first, then the rest in their order.
     $rank=@{Bad=0;Warning=1;Info=2;Good=3}
     $rows=@($rows | Sort-Object @{Expression={ $rank[[string]$_.State] }},@{Expression={ [array]::IndexOf($rows,$_) }})
@@ -133,8 +133,8 @@ function Start-YumSecurityLoad {
         param($st,$res) $st.Net=@($res | Where-Object { $null -ne $_ }); Update-YumSecurityList -State $st
     }
     # 5.25.0: camera / microphone / location history, and programs that accept connections from the network.
-    Start-YumSecurityJob -State $State -Work { param($a) [pscustomobject]@{Privacy=@(Get-YumPrivacyRows);Exposure=@(Get-YumNetworkExposureRows)} } -Done {
-        param($st,$res) $r=$res | Select-Object -Last 1; if($r){ $st.Privacy=@($r.Privacy | Where-Object { $null -ne $_ }); $st.Exposure=@($r.Exposure | Where-Object { $null -ne $_ }) }; Update-YumSecurityList -State $st
+    Start-YumSecurityJob -State $State -Work { param($a) [pscustomobject]@{Privacy=@(Get-YumPrivacyRows);Exposure=@(Get-YumNetworkExposureRows);Dns=(New-YumDnsRow)} } -Done {
+        param($st,$res) $r=$res | Select-Object -Last 1; if($r){ $st.Privacy=@($r.Privacy | Where-Object { $null -ne $_ }); $st.Exposure=@($r.Exposure | Where-Object { $null -ne $_ }); if(-not @($st['Dns']).Count -or [string]@($st['Dns'])[0].Action -ne 'dnsset'){ $st.Dns=@($r.Dns | Where-Object { $null -ne $_ }) } }; Update-YumSecurityList -State $st
     }
     # 5.22.1: browser extensions - which ones did not come from the official store.
     Start-YumSecurityJob -State $State -Work { param($a) @(Get-YumBrowserExtensions) } -Done { param($st,$res) $st.Ext=@(ConvertTo-YumExtensionRows -Extensions @($res | Where-Object { $null -ne $_ })); Update-YumSecurityList -State $st }
@@ -164,7 +164,7 @@ function Update-YumSecurityExplanation {
     $ui.Act.Content=[string]$r.ActionText
     $ui.Act.Tag=$State
     # Second button: delete for good (quarantine and ClamAV finds).
-    $second=switch([string]$r.Action){ 'restore'{'Delete for good'}; 'quarantine'{'Show the file'}; 'vpncheck'{'Full leak test in the browser ›'}; 'openloc'{ if($r.Data -and $null -ne $r.Data.PSObject.Properties['Path'] -and [string]$r.Data.Path){'Check on VirusTotal ›'}else{''} }; default{''} }
+    $second=switch([string]$r.Action){ 'restore'{'Delete for good'}; 'quarantine'{'Show the file'}; 'vpncheck'{'Full leak test in the browser ›'}; { $_ -in 'dnstest','dnsset' }{ if($r.Data -and $null -ne $r.Data.PSObject.Properties['Undo'] -and $r.Data.Undo){'Undo the DNS change'}else{''} }; 'openloc'{ if($r.Data -and $null -ne $r.Data.PSObject.Properties['Path'] -and [string]$r.Data.Path){'Check on VirusTotal ›'}else{''} }; default{''} }
     $ui.Act2.Visibility=$(if($second){'Visible'}else{'Collapsed'}); $ui.Act2.Content=$second; $ui.Act2.Tag=$State
     $show=($r.Action -eq 'links') -or ($r.Name -in 'Antivirus','VPN') -or ($r.Area -eq 'Threat check')
     $ui.Links.ItemsSource=$(if($show){ @($script:YumSecurityLinks.GetEnumerator() | ForEach-Object { [pscustomobject]@{Name=('Open {0} website ›' -f $_.Key);Url=$_.Value} }) }else{ $null })
@@ -174,7 +174,7 @@ function Invoke-YumSecurityAction {
     param([hashtable]$State,[switch]$Second)
     $ui=$State.Ui; $r=$ui.Items.SelectedItem; if($null -eq $r){return}
     $a=[string]$r.Action
-    if($Second){ $a=switch($a){ 'restore'{'delete'}; 'quarantine'{'openloc'}; 'vpncheck'{'open:'+$script:YumVpnFullTestUrl}; 'openloc'{'virustotal'}; default{''} } }
+    if($Second){ $a=switch($a){ 'restore'{'delete'}; 'quarantine'{'openloc'}; 'vpncheck'{'open:'+$script:YumVpnFullTestUrl}; 'openloc'{'virustotal'}; { $_ -in 'dnstest','dnsset' }{'dnsundo'}; default{''} } }
     try{
         if($a -like 'open:*'){ Start-Process $a.Substring(5); return }
         switch($a){
@@ -193,6 +193,34 @@ function Invoke-YumSecurityAction {
             'openapp' {
                 $d=$r.Data; $exe=[string]$d.Exe
                 if($exe -and [IO.File]::Exists($exe) -and $exe -match '\.exe$'){ Start-Process -FilePath $exe } elseif([string]$d.Location -and [IO.Directory]::Exists([string]$d.Location)){ Start-Process explorer.exe -ArgumentList ('"{0}"' -f $d.Location) }
+            }
+            'dnstest' {
+                $ui.Details.Text='Testing DNS speed (about 10 seconds; nothing changes)…'
+                Start-YumSecurityJob -State $State -Work { param($a) Get-YumDnsBenchmark } -Done { param($st,$res) $b=$res | Select-Object -Last 1; if($b){ $st.Dns=@(New-YumDnsRow -Bench $b); $st.Ui.Details.Text=[string]$st.Dns[0].Name }; Update-YumSecurityList -State $st; Update-YumSecurityExplanation -State $st }
+            }
+            { $_ -in 'dnsset','dnsundo' } {
+                $d=$r.Data; $ad=$null; try{ $ad=$d.Bench.Adapter }catch{}; if($null -eq $ad){ $ad=Get-YumDnsAdapter }
+                if($null -eq $ad){ $ui.Details.Text='No network adapter to change.'; return }
+                if($a -eq 'dnsset'){
+                    $tg=$d.Target; if($null -eq $tg -or $null -eq $tg.Choice){ return }
+                    $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,("Use {0} for {1}?`n`n{2}`n`nWindows asks for administrator permission. Undo puts back exactly what you have now ({3})." -f $tg.Choice.Name,$ad.Alias,$tg.Choice.Note,$(if($ad.Static){$ad.Servers -join ', '}else{'automatic from your router'})),'YUMRAM - DNS',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
+                    if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
+                    Save-YumDnsUndo -Adapter $ad
+                    $job=Start-YumDnsChange -Index $ad.Index -Servers @($tg.Choice.Primary,$tg.Choice.Secondary); $what=('Now using {0}.' -f $tg.Choice.Name)
+                } else {
+                    $u=Get-YumDnsUndo; if($null -eq $u){ return }
+                    $job=Start-YumDnsChange -Index ([int]$u.Index) -Servers $(if([bool]$u.Static -and @($u.Servers).Count){ @($u.Servers) }else{ @('reset') }); $what='DNS is back to what you had.'
+                }
+                $ui.Details.Text='Waiting for Windows'' permission…'
+                $State.DnsJob=@{Job=$job;Undo=($a -eq 'dnsundo');What=$what}
+                $tm=New-Object System.Windows.Threading.DispatcherTimer; $tm.Interval=[TimeSpan]::FromMilliseconds(500); $tm.Tag=$State
+                $tm.Add_Tick({param($s,$e) $st=$s.Tag; $j=$st.DnsJob; if(-not $j.Job.Proc.HasExited){ return }; $s.Stop()
+                    $res=$null; try{ $res=Get-Content -LiteralPath $j.Job.ResultFile -Raw | ConvertFrom-Json; Remove-Item -LiteralPath $j.Job.ResultFile -Force -ErrorAction SilentlyContinue }catch{}
+                    if($res -and $res.Ok){ if($j.Undo){ Clear-YumDnsUndo }; $msg=$j.What; try{ Write-YumLog ('DNS: {0}' -f $msg) }catch{} } else { $msg=('DNS not changed: {0}' -f $(if($res){[string]$res.Message}else{'Windows'' permission was not given.'})); if(-not $j.Undo){ Clear-YumDnsUndo } }
+                    $st.Ui.Details.Text=$msg; try{ Show-YumToast -Text $msg }catch{}
+                    Start-YumSecurityJob -State $st -Work { param($a) Get-YumDnsBenchmark } -Done { param($st2,$res2) $b=$res2 | Select-Object -Last 1; if($b){ $st2.Dns=@(New-YumDnsRow -Bench $b) }; Update-YumSecurityList -State $st2; Update-YumSecurityExplanation -State $st2 }
+                })
+                $tm.Start()
             }
             'virustotal' {
                 # 5.25.0: only the file's SHA-256 leaves the PC (in the address), and only on this click.
@@ -451,7 +479,7 @@ function Show-YumSecurity {
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
         foreach($n in 'Items','Sections','Reload','AdminPill','AdminText','SumState','SumFix','SumThreat','SumClam','ClamStatus','ClamBar','ClamOptions','ClamWatch','ClamAuto','ClamUsb','ClamWeekly','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop','ExplainTitle','ExplainText','ExplainAdviceLabel','ExplainAdvice','Act','Act2','Links','Close','Details'){ $ui[$n]=$window.FindName($n); if($null -eq $ui[$n]){ throw "Security page control missing: $n" } }
-        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();Privacy=@();Exposure=@();ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
+        $state=@{Window=$window;Ui=$ui;Checks=@();Net=@();Ext=@();Conn=$null;Threats=@();ClamFound=@();Quarantine=@();Privacy=@();Exposure=@();Dns=@();DnsJob=$null;ThreatDone=$null;Jobs=0;Busy=$false;ClamOp='';Progress=$null;Message=''}
         $window.Tag=$state
         $ui.Sections.Tag=$state; $ui.Sections.Add_SelectionChanged({param($s,$e) try{ if($e.OriginalSource -eq $s){ Update-YumSecurityList -State $s.Tag; if($s.Tag.Ui.Items.Items.Count -and $null -eq $s.Tag.Ui.Items.SelectedItem){ $s.Tag.Ui.Items.SelectedIndex=0 } } }catch{} })   # 5.25.0 sections
         foreach($c in 'Items','Reload','Act','Act2','Close','ClamInstall','ClamQuick','ClamFull','ClamFolder','ClamUpdate','ClamStop'){ $ui[$c].Tag=$state }

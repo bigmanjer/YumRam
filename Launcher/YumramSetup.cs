@@ -17,7 +17,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("YUMRAM Setup")]
 [assembly: AssemblyProduct("YUMRAM")]
-[assembly: AssemblyCompany("YUMRAM contributors")]
+[assembly: AssemblyCompany("BMJ Software")]
 
 static class YumramSetup
 {

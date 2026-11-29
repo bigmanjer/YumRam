@@ -62,8 +62,9 @@ try{
     $setupExe=Join-Path $OutDir ('YUMRAM-Setup-{0}.exe' -f $Version)
     $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     $refs=@('System.Windows.Forms.dll','System.Drawing.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll','System.Core.dll') | ForEach-Object { '/reference:'+$_ }
-    $setupArgs=@('/nologo','/target:winexe','/optimize+',('/out:"{0}"' -f $setupExe),('/win32icon:"{0}"' -f (Join-Path $root 'Launcher\YUMRAM.ico')),('/resource:"{0}",YUMRAM.zip' -f $zip))+$refs+@(('"{0}"' -f (Join-Path $root 'Launcher\YumramSetup.cs')))
+    $setupArgs=@('/nologo','/target:winexe','/optimize+',('/out:"{0}"' -f $setupExe),('/win32icon:"{0}"' -f (Join-Path $root 'Launcher\YUMRAM.ico')),('/resource:"{0}",YUMRAM.zip' -f $zip))+$refs+@(('"{0}"' -f (Join-Path $root 'Launcher\YumramSetup.cs')),('"{0}"' -f ($setupVer=& (Join-Path $PSScriptRoot 'New-VersionInfo.ps1') -Version $Version)))
     $setupOut=& $csc @setupArgs 2>&1
+    try{ Remove-Item -LiteralPath $setupVer -Force -ErrorAction SilentlyContinue }catch{}
     if($LASTEXITCODE -ne 0){throw ("Building the installer failed:`n{0}" -f ($setupOut -join "`n"))}
     $setupHash=(Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
     $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
