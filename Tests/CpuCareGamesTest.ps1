@@ -65,8 +65,8 @@ if($currentSessionId -eq 0){
     try{
         try{ [System.Threading.Thread]::CurrentThread.Priority=[System.Threading.ThreadPriority]::AboveNormal }catch{}
         $script:Yum.Config['CpuBalanceEnabled']=$true;$script:Yum.Config['CpuCareLevel']='Balanced';$script:Yum.Config['CpuCareStrongOnBattery']=$false
-        # The hosted runner can have other busy processes; keep the integration test's hog inside the candidate cap.
-        $script:Yum.Config['CpuBalanceMaxRestrained']=64
+        # Keep the normal restraint cap and raise only the test threshold so unrelated runner workloads are not changed.
+        $script:Yum.Config['CpuBalanceProcessPercent']=90
         $script:Yum['CpuCareForegroundOverride']=$game.Id;$script:Yum['CpuCareGameOverride']=$game.Id
         $ms=@()
         for($i=0;$i -lt 7;$i++){ $sw=[Diagnostics.Stopwatch]::StartNew(); Invoke-YumCpuBalanceTick; $ms+=$sw.Elapsed.TotalMilliseconds; Start-Sleep -Milliseconds ([math]::Max(50,1000-[int]$sw.Elapsed.TotalMilliseconds)) }
