@@ -53,7 +53,7 @@ try{
     $st=Invoke-YumStabilityTest -CpuSeconds 3 -RamPasses 1
     $stItem=@($st.Items)[0]
     $stPassed=($st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and $stItem.Name -match 'passed')
-    $stSkippedForMemory=($st.RamAllocationFailed -and -not $st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and $stItem.State -eq 'Info' -and $stItem.StateText -eq 'Not tested' -and $stItem.Name -match 'incomplete')
+    $stSkippedForMemory=($st.RamAllocationFailed -and -not $st.RamTestCompleted -and -not $st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and $stItem.State -eq 'Info' -and $stItem.StateText -eq 'Not tested' -and $stItem.Name -match 'incomplete')
     Assert-That ($stPassed -or $stSkippedForMemory) ('Stability test result is accurate: {0}' -f $stItem.Name)
     # --- Simple / Detailed view
     $hp=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\HealthPage.ps1'))
