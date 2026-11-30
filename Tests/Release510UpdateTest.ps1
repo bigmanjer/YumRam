@@ -28,7 +28,7 @@ try{
     $archive=[IO.Compression.ZipFile]::OpenRead($zip)
     try{ $entries=@($archive.Entries | ForEach-Object { [string]$_.FullName }) }finally{ $archive.Dispose() }
     # ZIP tools may expose either separator on Windows; normalize before checking both required files.
-    $normalizedEntries=@($entries | ForEach-Object { $_.Replace([char]92,'/') })
+    $normalizedEntries=@($entries | ForEach-Object { $_.Replace([char]92,[char]47) })
     $hasLauncher=($normalizedEntries -contains 'YUMRAM.exe')
     $hasAppScript=($normalizedEntries -contains 'App/YUMRAM.ps1')
     Assert-That ($hasLauncher -and $hasAppScript) ("The package must contain YUMRAM.exe and App/YUMRAM.ps1. Entries: {0}" -f ($normalizedEntries -join ', '))
