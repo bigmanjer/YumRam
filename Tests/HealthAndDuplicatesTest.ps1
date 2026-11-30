@@ -36,7 +36,8 @@ try{
     $sh=[hashtable]::Synchronized(@{Phase='';Files=0;Total=0;Done=0;Groups=0;Cancel=$false})
     $groups=@(Find-YumDuplicateFiles -Path $tmp -Shared $sh)
     Assert-That ($groups.Count -eq 1 -and @($groups[0].Files).Count -eq 3 -and $groups[0].Wasted -eq 4MB) ("One group of 3 true copies: {0} groups" -f $groups.Count)
-    Assert-That ($groups[0].Files[0].Path -eq "$tmp\a\photo.jpg") 'The oldest copy is the one kept.'
+    $created=@("$tmp\a\photo.jpg","$tmp\b\photo (1).jpg","$tmp\c\photo copy.jpg" | ForEach-Object { $fi=Get-Item -LiteralPath $_; '{0}={1:o}' -f $fi.FullName,$fi.CreationTimeUtc })
+    Assert-That ($groups[0].Files[0].Path -eq "$tmp\a\photo.jpg") ("The oldest copy is the one kept. Actual first: {0}; creation times: {1}" -f $groups[0].Files[0].Path,($created -join '; '))
     $rows=@(ConvertTo-YumDuplicateRows -Groups $groups)
     Assert-That (-not $rows[0].Selected -and $rows[1].Selected -and $rows[2].Selected) 'Copies ticked, original not.'
     # Ticking every copy still keeps one.
