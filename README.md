@@ -55,7 +55,7 @@ Most "RAM cleaners" flush everything and show a big number. YUMRAM is different:
 
 ## Support YUMRAM
 
-YUMRAM is free, with no ads, no account and no tracking. If it helps you, a tip keeps it free and growing: **[donatr.ee/bigmanjer](https://donatr.ee/bmjsoftware)** 💜 (also the **Support YUMRAM** button on the About page).
+YUMRAM is free, with no ads, no account and no tracking. If it helps you, a tip keeps it free and growing: **[donatr.ee/bmjsoftware](https://donatr.ee/bmjsoftware)** 💜 (also the **Support YUMRAM** button on the About page).
 
 ## Screenshots
 
@@ -75,7 +75,7 @@ YUMRAM is free, with no ads, no account and no tracking. If it helps you, a tip 
 | **About** | |
 | <img src="Docs/Screenshots/About.png" width="430" alt="About YUMRAM"> | |
 
-Pictures: version 5.23.0, captured with `Tools\Capture-Screenshots.ps1` (user and computer name hidden).
+Screenshots shown here were captured with YUMRAM 5.23.0 using `Tools\Capture-Screenshots.ps1` (user and computer name hidden). They may differ from the current 5.27.0 interface.
 
 ## Install
 
