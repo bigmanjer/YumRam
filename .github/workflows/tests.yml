@@ -1,6 +1,6 @@
 name: tests
 
-# Run the Windows PowerShell 5.1 suite on main, development branches, and pull requests.
+# Run the Windows PowerShell 5.1 suite on pushes to main and pull requests targeting main.
 # workflow_dispatch remains available for an on-demand run.
 on:
   push:
