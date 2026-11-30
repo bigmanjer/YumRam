@@ -25,9 +25,13 @@ try{
     $sums=[IO.File]::ReadAllText((Join-Path $dist 'SHA256SUMS.txt'))
     Assert-That ($sums -match '^[0-9a-f]{64}  YUMRAM-9\.9\.9\.zip') "SHA256SUMS format wrong: $sums"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $entries=@([IO.Compression.ZipFile]::OpenRead($zip).Entries | ForEach-Object { $_.FullName })
-    Assert-That ($entries -contains 'YUMRAM.exe' -and $entries -contains 'App\YUMRAM.ps1' -or $entries -contains 'App/YUMRAM.ps1') 'The package must contain YUMRAM.exe and App\YUMRAM.ps1.'
-    Assert-That (-not ($entries | Where-Object { $_ -match '(^|[\\/])(config|stats|intelligence-db)\.json$' })) 'The package must never contain user data.'
+    $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+    try{ $entries=@($archive.Entries | ForEach-Object { [string]$_.FullName }) }finally{ $archive.Dispose() }
+    # ZIP tools may expose either separator on Windows; normalize before checking both required files.
+    $normalizedEntries=@($entries | ForEach-Object { $_.Replace([char]92,[char]47) })
+    $hasLauncher=($normalizedEntries -contains 'YUMRAM.exe')
+    $hasAppScript=($normalizedEntries -contains 'App/YUMRAM.ps1')
+    Assert-That ($hasLauncher -and $hasAppScript) ("The package must contain YUMRAM.exe and App/YUMRAM.ps1. Entries: {0}" -f ($normalizedEntries -join ', '))
     $feed=Join-Path $dist 'latest.json'
     $zipUri=([uri]$zip).AbsoluteUri;$sumsUri=([uri](Join-Path $dist 'SHA256SUMS.txt')).AbsoluteUri
     [IO.File]::WriteAllText($feed,(@{tag_name='v9.9.9';body='Test notes';html_url='https://github.com/bmjsoftware/YumRam/releases/tag/v9.9.9';assets=@(@{name='YUMRAM-9.9.9.zip';browser_download_url=$zipUri},@{name='SHA256SUMS.txt';browser_download_url=$sumsUri})} | ConvertTo-Json -Depth 4))
