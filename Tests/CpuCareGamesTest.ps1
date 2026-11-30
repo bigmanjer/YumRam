@@ -70,9 +70,11 @@ if($currentSessionId -eq 0){
         for($i=0;$i -lt 7;$i++){ $sw=[Diagnostics.Stopwatch]::StartNew(); Invoke-YumCpuBalanceTick; $ms+=$sw.Elapsed.TotalMilliseconds; Start-Sleep -Milliseconds ([math]::Max(50,1000-[int]$sw.Elapsed.TotalMilliseconds)) }
         $st=Get-YumCpuBalanceState
         $hogSessionId=[int](Get-Process -Id $hog.Id -ErrorAction Stop).SessionId
-        $hogUse=if($st.Usage -and $st.Usage.ContainsKey($hog.Id)){[double]$st.Usage[$hog.Id]}else{-1.0}
-        $hogHot=if($st.Hot -and $st.Hot.ContainsKey($hog.Id)){[int]$st.Hot[$hog.Id]}else{0}
-        $hogReason=Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='hog';Id=$hog.Id;SessionId=$hogSessionId;Priority='Normal';Path=$hog.Path}) -ForegroundPid $game.Id -ForegroundName 'ping' -GamePid $game.Id -Settings (Get-YumCpuBalanceSettings)
+        $usageMap=$st['Usage']
+        $hogUse=if($null -ne $usageMap -and $usageMap.ContainsKey($hog.Id)){[double]$usageMap[$hog.Id]}else{-1.0}
+        $hotMap=$st['Hot']
+        $hogHot=if($null -ne $hotMap -and $hotMap.ContainsKey($hog.Id)){[int]$hotMap[$hog.Id]}else{0}
+        $hogReason=Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='hog';Id=$hog.Id;SessionId=$hogSessionId;Priority='Normal';Path=(Join-Path $tmp 'hog.exe')}) -ForegroundPid $game.Id -ForegroundName 'ping' -GamePid $game.Id -Settings (Get-YumCpuBalanceSettings)
         Assert-That ($st.Restrained.ContainsKey($hog.Id)) ("The test hog is held back. Runner session={0}, hog session={1}, eligible reason='{2}', measured usage={3:N1}%, hot ticks={4}, system load={5:N1}%." -f $currentSessionId,$hogSessionId,$hogReason,$hogUse,$hogHot,[double]$st.SystemPercent)
         $r=$st.Restrained[$hog.Id]
         $prof=Get-YumCpuProfile
