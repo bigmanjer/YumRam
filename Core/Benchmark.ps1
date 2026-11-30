@@ -147,7 +147,7 @@ function Initialize-YumStressType {
     Add-YumCompiledType -TypeName 'YumStress' -Source @'
 using System; using System.Threading;
 public static class YumStress {
-    public sealed class Run { public volatile bool Cancel; public volatile bool CpuDone; public volatile bool RamDone; public long Iterations; public long CpuErrors; public long RamErrors; public long RamPasses; public long RamMB; }
+    public sealed class Run { public volatile bool Cancel; public volatile bool CpuDone; public volatile bool RamDone; public volatile bool RamAllocationFailed; public long Iterations; public long CpuErrors; public long RamErrors; public long RamPasses; public long RamMB; }
     static ulong Work(int seed, int rounds) {
         ulong h = 1469598103934665603UL ^ (ulong)seed; double f = 1.0 + seed;
         for (int i = 0; i < rounds; i++) { h ^= (ulong)i; h *= 1099511628211UL; h = (h << 13) | (h >> 51); f = Math.Sqrt(f * f + i) * 1.0000001; }
@@ -178,7 +178,7 @@ public static class YumStress {
                     Interlocked.Increment(ref r.RamPasses);
                 }
                 a = null; GC.Collect();
-            } catch (OutOfMemoryException) { r.RamMB = 0; }
+            } catch (OutOfMemoryException) { r.RamMB = 0; r.RamAllocationFailed = true; }
             r.RamDone = true;
         });
         th.IsBackground = true; th.Priority = ThreadPriority.BelowNormal; th.Start();
@@ -211,14 +211,20 @@ function Invoke-YumStabilityTest {
     $throttle=($base -gt 0 -and $avgM -gt 0 -and $avgM -lt 0.8*$base)
     $hot=($null -ne $maxT -and $maxT -ge 95)
     $rows=@()
-    $ok=($cpuErr -eq 0 -and $ramErr -eq 0 -and -not $run.Cancel -and [int64]$run.RamMB -gt 0)
-    $what=('{0:N0} CPU checks on {1} threads in {2} s  •  {3:N0} MB of RAM x {4} patterns' -f [int64]$run.Iterations,$threads,$CpuSeconds,[int64]$run.RamMB,[int64]$run.RamPasses)
-    $name=if($run.Cancel){'Stability test: stopped'}elseif($ok){'Stability test passed: no errors'}else{'Stability test FOUND ERRORS: {0} CPU, {1} RAM' -f $cpuErr,$ramErr}
-    $adv=if($ok){'Every calculation gave the right answer and every RAM pattern read back correctly. For a much longer check (an hour or more, the graphics card, the power supply) use OCCT.'}elseif($cpuErr -gt 0){'The processor gave wrong answers under full load. That makes games and programs crash. Usual causes: too hot (clean the fans, use a laptop stand), an overclock or undervolt (go back to default in the BIOS or the tuning app), or failing hardware.'}else{'RAM returned wrong values. That causes crashes, blue screens and damaged files. Run Windows Memory Diagnostic (search for it in Start) or MemTest86 to confirm; if a RAM overclock / XMP is on, try without it; if errors stay, replace the faulty stick.'}
-    $rows+=[pscustomobject]@{Name=$name;Text=$what;Advice=$adv;State=$(if($run.Cancel){'Info'}elseif($ok){'Good'}else{'Bad'});StateText=$(if($run.Cancel){'Stopped'}elseif($ok){'Stable'}else{'Errors'});Area='Speed';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText=''}
+    $ramAllocationFailed=[bool]$run.RamAllocationFailed
+    $ramCompleted=([int64]$run.RamMB -gt 0 -and -not $ramAllocationFailed)
+    $ok=($cpuErr -eq 0 -and $ramErr -eq 0 -and -not $run.Cancel -and $ramCompleted)
+    $what=if($ramAllocationFailed){
+        '{0:N0} CPU checks on {1} threads in {2} s  •  RAM test could not allocate {3:N0} MB' -f [int64]$run.Iterations,$threads,$CpuSeconds,$ramMB
+    }else{
+        '{0:N0} CPU checks on {1} threads in {2} s  •  {3:N0} MB of RAM x {4} patterns' -f [int64]$run.Iterations,$threads,$CpuSeconds,[int64]$run.RamMB,[int64]$run.RamPasses
+    }
+    $name=if($run.Cancel){'Stability test: stopped'}elseif($ramAllocationFailed){'Stability test incomplete: not enough memory to test RAM'}elseif($ok){'Stability test passed: no errors'}else{'Stability test FOUND ERRORS: {0} CPU, {1} RAM' -f $cpuErr,$ramErr}
+    $adv=if($run.Cancel){'The test was stopped before it finished. Run it again when the PC is idle.'}elseif($ramAllocationFailed){'Windows could not allocate enough memory for the RAM test, so that part did not run. This is not evidence of faulty RAM. Close some programs and try again; YUMRAM did not detect a CPU or RAM calculation error.'}elseif($ok){'Every calculation gave the right answer and every RAM pattern read back correctly. For a much longer check (an hour or more, the graphics card, the power supply) use OCCT.'}elseif($cpuErr -gt 0){'The processor gave wrong answers under full load. That makes games and programs crash. Usual causes: too hot (clean the fans, use a laptop stand), an overclock or undervolt (go back to default in the BIOS or the tuning app), or failing hardware.'}elseif($ramErr -gt 0){'RAM returned wrong values. That causes crashes, blue screens and damaged files. Run Windows Memory Diagnostic (search for it in Start) or MemTest86 to confirm; if a RAM overclock / XMP is on, try without it; if errors stay, replace the faulty stick.'}else{'The stability test could not complete. Close some programs and try again.'}
+    $rows+=[pscustomobject]@{Name=$name;Text=$what;Advice=$adv;State=$(if($run.Cancel -or $ramAllocationFailed){'Info'}elseif($ok){'Good'}else{'Bad'});StateText=$(if($run.Cancel){'Stopped'}elseif($ramAllocationFailed){'Not tested'}elseif($ok){'Stable'}else{'Errors'});Area='Speed';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText=''}
     if($mhz.Count -or $null -ne $maxT){
         $clock=if($avgM -gt 0){'{0:N1} GHz average (lowest {1:N1})' -f ($avgM/1000),($minM/1000)}else{'clock not readable'}
         $rows+=[pscustomobject]@{Name=('Under full load: {0}{1}' -f $clock,$(if($null -ne $maxT){', hottest {0:N0} °C' -f $maxT}else{''}));Text=$(if($throttle){'The processor slowed down under load - it is throttling (heat or power limits).'}elseif($hot){'Very hot under load.'}else{'Clock speed held up and temperatures stayed in range.'});Advice='Laptops usually run 80-95 °C under full load; above 95 °C, or a clock that drops far below the base speed, means the cooling cannot keep up: clean the vents and fans, raise the back of the laptop, keep it on a hard surface, and plug in the charger. The temperature is what Windows reports (thermal zone); dedicated tools may show the hottest core a little higher.';State=$(if($throttle -or $hot){'Warning'}else{'Good'});StateText=$(if($throttle){'Throttling'}elseif($hot){'Hot'}else{'OK'});Area='Speed';Page='';ActionText='';Count=0;Known=$false;OriginalState='Good';OriginalStateText=''}
     }
-    return [pscustomobject]@{Items=$rows;Ok=$ok;CpuErrors=$cpuErr;RamErrors=$ramErr;MaxTemp=$maxT;AvgMHz=$avgM}
+    return [pscustomobject]@{Items=$rows;Ok=$ok;CpuErrors=$cpuErr;RamErrors=$ramErr;RamTestCompleted=$ramCompleted;RamAllocationFailed=$ramAllocationFailed;MaxTemp=$maxT;AvgMHz=$avgM}
 }
