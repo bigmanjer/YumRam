@@ -58,7 +58,7 @@ if($currentSessionId -eq 0){
 }else{
     # 3. Real checks in strict mode against a test hog: it is held back, room is made for the "game", no errors.
     $src=Join-Path $tmp 'hog.cs'
-    Set-Content -LiteralPath $src -Encoding ASCII -Value 'using System;using System.Threading;static class H{static void Main(){int n=Environment.ProcessorCount*2;for(int t=0;t<n;t++){new Thread(()=>{long x=0;var sw=System.Diagnostics.Stopwatch.StartNew();while(sw.Elapsed.TotalSeconds<25){x++;}GC.KeepAlive(x);}).Start();}}}'
+    Set-Content -LiteralPath $src -Encoding ASCII -Value 'using System;using System.Threading;static class H{static void Main(){int n=Environment.ProcessorCount*2;for(int t=0;t<n;t++){new Thread(()=>{long x=0;var sw=System.Diagnostics.Stopwatch.StartNew();while(sw.Elapsed.TotalSeconds<180){x++;}GC.KeepAlive(x);}).Start();}}}'
     & (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe') /nologo /out:"$(Join-Path $tmp 'hog.exe')" $src | Out-Null
     $game=Start-Process ping.exe -ArgumentList '-n','40','127.0.0.1' -WindowStyle Hidden -PassThru
     $hog=Start-Process (Join-Path $tmp 'hog.exe') -WindowStyle Hidden -PassThru
