@@ -49,13 +49,12 @@ try{
     try{
         $za=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create)
         try{
-            # Resolve the stage and each file through the same provider path before calculating a relative name.
-            # $file.FullName and the input $stage can differ (e.g. runner TEMP short/long path aliases); a raw
-            # Substring($stage.Length) can leave trailing GUID characters at the start of every ZIP entry.
-            $stageRoot=(Resolve-Path -LiteralPath $stage).ProviderPath.TrimEnd([char[]]@('\','/'))
+            # Normalize the stage and every child with the same .NET path API. Resolve-Path can return
+            # provider aliases that differ between the input path and enumerated children on Windows runners.
+            $stageRoot=[IO.Path]::GetFullPath($stage).TrimEnd([char[]]@('\','/'))
             $stagePrefix=$stageRoot+[IO.Path]::DirectorySeparatorChar
             foreach($file in (Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName)){
-                $filePath=(Resolve-Path -LiteralPath $file.FullName).ProviderPath
+                $filePath=[IO.Path]::GetFullPath([string]$file.FullName)
                 if(-not $filePath.StartsWith($stagePrefix,[StringComparison]::OrdinalIgnoreCase)){ throw ("Release file is outside the staging directory: {0}" -f $filePath) }
                 $name=$filePath.Substring($stagePrefix.Length).Replace('\','/')
                 if([string]::IsNullOrWhiteSpace($name)){ throw ("Invalid empty ZIP entry for {0}" -f $filePath) }

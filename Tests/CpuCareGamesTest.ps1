@@ -65,17 +65,23 @@ if($currentSessionId -eq 0){
     try{
         try{ [System.Threading.Thread]::CurrentThread.Priority=[System.Threading.ThreadPriority]::AboveNormal }catch{}
         $script:Yum.Config['CpuBalanceEnabled']=$true;$script:Yum.Config['CpuCareLevel']='Balanced';$script:Yum.Config['CpuCareStrongOnBattery']=$false
+        # The hosted runner can have other busy processes; keep the integration test's hog inside the candidate cap.
+        $script:Yum.Config['CpuBalanceMaxRestrained']=64
         $script:Yum['CpuCareForegroundOverride']=$game.Id;$script:Yum['CpuCareGameOverride']=$game.Id
         $ms=@()
         for($i=0;$i -lt 7;$i++){ $sw=[Diagnostics.Stopwatch]::StartNew(); Invoke-YumCpuBalanceTick; $ms+=$sw.Elapsed.TotalMilliseconds; Start-Sleep -Milliseconds ([math]::Max(50,1000-[int]$sw.Elapsed.TotalMilliseconds)) }
         $st=Get-YumCpuBalanceState
-        $hogSessionId=[int](Get-Process -Id $hog.Id -ErrorAction Stop).SessionId
+        $hogProcess=Get-Process -Id $hog.Id -ErrorAction Stop
+        $hogProcess.PriorityClass=[System.Diagnostics.ProcessPriorityClass]::Normal
+        $hogSessionId=[int]$hogProcess.SessionId
+        $hogPriority=[string]$hogProcess.PriorityClass
         $usageMap=$st['Usage']
         $hogUse=if($null -ne $usageMap -and $usageMap.ContainsKey($hog.Id)){[double]$usageMap[$hog.Id]}else{-1.0}
         $hotMap=$st['Hot']
         $hogHot=if($null -ne $hotMap -and $hotMap.ContainsKey($hog.Id)){[int]$hotMap[$hog.Id]}else{0}
-        $hogReason=Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='hog';Id=$hog.Id;SessionId=$hogSessionId;Priority='Normal';Path=(Join-Path $tmp 'hog.exe')}) -ForegroundPid $game.Id -ForegroundName 'ping' -GamePid $game.Id -Settings (Get-YumCpuBalanceSettings)
-        Assert-That ($st.Restrained.ContainsKey($hog.Id)) ("The test hog is held back. Runner session={0}, hog session={1}, eligible reason='{2}', measured usage={3:N1}%, hot ticks={4}, system load={5:N1}%." -f $currentSessionId,$hogSessionId,$hogReason,$hogUse,$hogHot,[double]$st.SystemPercent)
+        $hogReason=Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='hog';Id=$hog.Id;SessionId=$hogSessionId;Priority=$hogPriority;Path=(Join-Path $tmp 'hog.exe')}) -ForegroundPid $game.Id -ForegroundName 'ping' -GamePid $game.Id -Settings (Get-YumCpuBalanceSettings)
+        $alreadyRestrained=@($st.Restrained.Values | ForEach-Object { '{0}:{1}' -f $_.Name,$_.Id })
+        Assert-That ($st.Restrained.ContainsKey($hog.Id)) ("The test hog is held back. Runner session={0}, hog session={1}, hog priority={2}, eligible reason='{3}', measured usage={4:N1}%, hot ticks={5}, system load={6:N1}%, restrained={7}/{8} [{9}]." -f $currentSessionId,$hogSessionId,$hogPriority,$hogReason,$hogUse,$hogHot,[double]$st.SystemPercent,$st.Restrained.Count,(Get-YumCpuBalanceSettings).MaxRestrained,($alreadyRestrained -join ', '))
         $r=$st.Restrained[$hog.Id]
         $prof=Get-YumCpuProfile
         if([uint64]$prof.HogMask -ne 0){ Assert-That ([bool]$r.Room -and [uint64]$r.RoomMask -ne 0) 'Room is made for the game (no strict-mode error on the record).' }
