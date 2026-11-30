@@ -63,6 +63,11 @@ if($currentSessionId -eq 0){
     $game=Start-Process ping.exe -ArgumentList '-n','40','127.0.0.1' -WindowStyle Hidden -PassThru
     $hog=Start-Process (Join-Path $tmp 'hog.exe') -WindowStyle Hidden -PassThru
     try{
+        # Some hosted runners launch child processes below Normal. The test hog is synthetic, so normalize
+        # its starting priority before measurement and verify CPU care itself makes the later change.
+        $hogInitial=Get-Process -Id $hog.Id -ErrorAction Stop
+        $hogInitial.PriorityClass=[System.Diagnostics.ProcessPriorityClass]::Normal
+        Assert-That ([string]$hogInitial.PriorityClass -eq 'Normal') 'The synthetic test hog starts at Normal priority.'
         try{ [System.Threading.Thread]::CurrentThread.Priority=[System.Threading.ThreadPriority]::AboveNormal }catch{}
         $script:Yum.Config['CpuBalanceEnabled']=$true;$script:Yum.Config['CpuCareLevel']='Balanced';$script:Yum.Config['CpuCareStrongOnBattery']=$false
         # Keep the normal restraint cap and raise only the test threshold so unrelated runner workloads are not changed.
