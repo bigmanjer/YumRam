@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![Stage](https://img.shields.io/badge/stage-beta-22c55e)](#status)
 
-[Download](https://github.com/bmjsoftware/YumRam/releases/latest) · [Website](https://bmjsoftware.github.io/yumram/) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq)
+[Download](https://github.com/bmjsoftware/YumRam/releases/latest) · [Website](https://bmjsoftware.github.io/yumram/) · [What's new](CHANGELOG.md) · [How it works](#how-it-works) · [FAQ](#faq) · [Competitive benchmark and product roadmap](Docs/COMPETITIVE-REVIEW.md) · [2026 improvement roadmap](Docs/PRODUCT-ROADMAP-2026-12.md)
 
 <img src="Docs/Screenshots/Overview.png" alt="YUMRAM Overview: RAM and CPU rings, usage graph, one-click reclaim" width="880">
 
