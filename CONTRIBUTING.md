@@ -10,8 +10,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tests\Run-AllTests.ps1
 ```
 
 All tests must pass, and the UI test too (`powershell -STA -File Tests\UI\FullUiProbe.ps1 -Root . -Out <folder>`,
-expect "FAILS: 0"). The GitHub Actions workflow runs the same tests on `windows-latest`, started by hand
-(automatic runs are off while Actions is unavailable on this account).
+expect "FAILS: 0"). The GitHub Actions workflow runs the same tests on `windows-latest` automatically for pushes to `main`
+and pull requests targeting `main`; `workflow_dispatch` is also available for an on-demand run.
 
 For anything that changes memory behaviour, also run the app and report numbers: Available RAM
 before/after (after the 1.5 s settle), YUMRAM CPU while monitoring, and anything you saw in
