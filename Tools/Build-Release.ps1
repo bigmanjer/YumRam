@@ -49,8 +49,15 @@ try{
     try{
         $za=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create)
         try{
+            # Normalize the stage and every child with the same .NET path API. Resolve-Path can return
+            # provider aliases that differ between the input path and enumerated children on Windows runners.
+            $stageRoot=[IO.Path]::GetFullPath($stage).TrimEnd([char[]]@('\','/'))
+            $stagePrefix=$stageRoot+[IO.Path]::DirectorySeparatorChar
             foreach($file in (Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName)){
-                $name=$file.FullName.Substring($stage.Length).TrimStart('\').Replace('\','/')
+                $filePath=[IO.Path]::GetFullPath([string]$file.FullName)
+                if(-not $filePath.StartsWith($stagePrefix,[StringComparison]::OrdinalIgnoreCase)){ throw ("Release file is outside the staging directory: {0}" -f $filePath) }
+                $name=$filePath.Substring($stagePrefix.Length).Replace('\','/')
+                if([string]::IsNullOrWhiteSpace($name)){ throw ("Invalid empty ZIP entry for {0}" -f $filePath) }
                 $entry=$za.CreateEntry($name,[IO.Compression.CompressionLevel]::Optimal)
                 $entry.LastWriteTime=$file.LastWriteTime
                 $es=$entry.Open();$in=[IO.File]::OpenRead($file.FullName)

@@ -56,8 +56,10 @@ function Find-YumDuplicateFiles {
             $byFull=@{}
             foreach($f in $q){ try{ $h=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash; if(-not $byFull.ContainsKey($h)){ $byFull[$h]=New-Object System.Collections.Generic.List[object] }; $byFull[$h].Add($f) }catch{} }
             foreach($e in @($byFull.GetEnumerator() | Where-Object { $_.Value.Count -ge 2 })){
-                # Keep the oldest copy by default (usually the original); newer ones are the copies.
-                $files=@($e.Value | Sort-Object CreationTime | ForEach-Object { [pscustomobject]@{Path=$_.FullName;Name=$_.Name;Folder=$_.DirectoryName;Modified=$_.LastWriteTime.ToString('yyyy-MM-dd');Size=[long]$_.Length} })
+                # Refresh metadata before sorting: the filesystem is authoritative for creation timestamps.
+                # A full-path tie-breaker makes the retained copy deterministic when timestamps have coarse resolution.
+                $ordered=@($e.Value | ForEach-Object { $_.Refresh(); $_ } | Sort-Object @{Expression={ [long]$_.CreationTimeUtc.Ticks };Ascending=$true},@{Expression={ [string]$_.FullName };Ascending=$true})
+                $files=@($ordered | ForEach-Object { [pscustomobject]@{Path=$_.FullName;Name=$_.Name;Folder=$_.DirectoryName;Modified=$_.LastWriteTime.ToString('yyyy-MM-dd');Size=[long]$_.Length} })
                 $groups.Add([pscustomobject]@{Size=[long]$c.Key;Hash=[string]$e.Key;Wasted=[long]$c.Key*($files.Count-1);Files=$files})
             }
         }

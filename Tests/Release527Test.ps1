@@ -51,7 +51,10 @@ try{
     $def=Get-Content -LiteralPath (Join-Path $repoRoot 'Config\default-config.json') -Raw | ConvertFrom-Json
     Assert-That ([string]$def.DonateGoalText -match 'Goal 1' -and [bool]$def.SupportNotes) 'The goal is worded in settings.'    # --- own stability test (short)
     $st=Invoke-YumStabilityTest -CpuSeconds 3 -RamPasses 1
-    Assert-That ($st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and @($st.Items)[0].Name -match 'passed') ('Stability test: {0}' -f @($st.Items)[0].Name)
+    $stItem=@($st.Items)[0]
+    $stPassed=($st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and $stItem.Name -match 'passed')
+    $stSkippedForMemory=($st.RamAllocationFailed -and -not $st.RamTestCompleted -and -not $st.Ok -and $st.CpuErrors -eq 0 -and $st.RamErrors -eq 0 -and $stItem.State -eq 'Info' -and $stItem.StateText -eq 'Not tested' -and $stItem.Name -match 'incomplete')
+    Assert-That ($stPassed -or $stSkippedForMemory) ('Stability test result is accurate: {0}' -f $stItem.Name)
     # --- Simple / Detailed view
     $hp=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\HealthPage.ps1'))
     Assert-That ($hp -match 'function Select-YumSimpleRows' -and $hp -match 'function Switch-YumViewMode' -and [IO.File]::ReadAllText((Join-Path $repoRoot 'UI\SecurityPage.ps1')) -match 'Select-YumSimpleRows') 'Simple / Detailed view on Health and Security.'

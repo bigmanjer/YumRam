@@ -46,33 +46,64 @@ Assert-That ($idlePct -lt [math]::Max(60,$real+40)) ('CPU care thinks the PC is 
 Assert-That (-not (Get-YumCpuBalanceState)['Usage'].ContainsKey(0)) 'The System Idle Process is never counted.'
 $script:Yum['CpuBalance']=$null
 
-# 3. Real checks in strict mode against a test hog: it is held back, room is made for the "game", no errors.
-$src=Join-Path $tmp 'hog.cs'
-Set-Content -LiteralPath $src -Encoding ASCII -Value 'using System;using System.Threading;static class H{static void Main(){int n=Environment.ProcessorCount*2;for(int t=0;t<n;t++){new Thread(()=>{long x=0;var sw=System.Diagnostics.Stopwatch.StartNew();while(sw.Elapsed.TotalSeconds<25){x++;}GC.KeepAlive(x);}).Start();}}}'
-& (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe') /nologo /out:"$(Join-Path $tmp 'hog.exe')" $src | Out-Null
-$game=Start-Process ping.exe -ArgumentList '-n','40','127.0.0.1' -WindowStyle Hidden -PassThru
-$hog=Start-Process (Join-Path $tmp 'hog.exe') -WindowStyle Hidden -PassThru
-try{
-    try{ [System.Threading.Thread]::CurrentThread.Priority=[System.Threading.ThreadPriority]::AboveNormal }catch{}
-    $script:Yum.Config['CpuBalanceEnabled']=$true;$script:Yum.Config['CpuCareLevel']='Balanced';$script:Yum.Config['CpuCareStrongOnBattery']=$false
-    $script:Yum['CpuCareForegroundOverride']=$game.Id;$script:Yum['CpuCareGameOverride']=$game.Id
-    $ms=@()
-    for($i=0;$i -lt 7;$i++){ $sw=[Diagnostics.Stopwatch]::StartNew(); Invoke-YumCpuBalanceTick; $ms+=$sw.Elapsed.TotalMilliseconds; Start-Sleep -Milliseconds ([math]::Max(50,1000-[int]$sw.Elapsed.TotalMilliseconds)) }
-    $st=Get-YumCpuBalanceState
-    Assert-That ($st.Restrained.ContainsKey($hog.Id)) 'The test hog is held back.'
-    $r=$st.Restrained[$hog.Id]
-    $prof=Get-YumCpuProfile
-    if([uint64]$prof.HogMask -ne 0){ Assert-That ([bool]$r.Room -and [uint64]$r.RoomMask -ne 0) 'Room is made for the game (no strict-mode error on the record).' }
-    $steady=@($ms | Select-Object -Last 3 | Measure-Object -Maximum).Maximum
-    Assert-That ($steady -lt 600) ('Steady checks under full load should be well under 1 s, worst was {0:N0} ms.' -f $steady)
-}finally{
-    try{ Restore-YumCpuBalanceAll -Why 'test' }catch{}
-    foreach($p in $hog,$game){ try{$p.Kill()}catch{} }
-    $script:Yum['CpuCareForegroundOverride']=0;$script:Yum['CpuCareGameOverride']=0
-    Start-Sleep -Milliseconds 300
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+# 3. Real checks in a user session against a test hog: services are intentionally protected.
+$currentSessionId=[int](Get-Process -Id $PID).SessionId
+if($currentSessionId -eq 0){
+    $policySettings=Get-YumCpuBalanceSettings
+    $candidate=[pscustomobject]@{Name='yum-test-hog';Id=2147483000;SessionId=1;Priority='Normal';Path=''}
+    $serviceCandidate=[pscustomobject]@{Name='yum-test-hog';Id=2147483001;SessionId=0;Priority='Normal';Path=''}
+    Assert-That ((Test-YumCpuBalanceEligible -P $serviceCandidate -ForegroundPid 0 -ForegroundName '' -GamePid 0 -Settings $policySettings) -eq 'service') 'Session 0 service processes remain protected.'
+    Assert-That ((Test-YumCpuBalanceEligible -P $candidate -ForegroundPid 0 -ForegroundName '' -GamePid 0 -Settings $policySettings) -eq '') 'An ordinary user-session process is eligible for CPU care.'
+    Write-Host 'CPU care integration scenario skipped: GitHub Actions is running this job in session 0, and YUMRAM correctly protects service-session processes.'
+}else{
+    # 3. Real checks in strict mode against a test hog: it is held back, room is made for the "game", no errors.
+    $src=Join-Path $tmp 'hog.cs'
+    Set-Content -LiteralPath $src -Encoding ASCII -Value 'using System;using System.Threading;static class H{static void Main(){int n=Environment.ProcessorCount*2;for(int t=0;t<n;t++){new Thread(()=>{long x=0;var sw=System.Diagnostics.Stopwatch.StartNew();while(sw.Elapsed.TotalSeconds<180){x++;}GC.KeepAlive(x);}).Start();}}}'
+    & (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe') /nologo /out:"$(Join-Path $tmp 'hog.exe')" $src | Out-Null
+    $game=Start-Process ping.exe -ArgumentList '-n','40','127.0.0.1' -WindowStyle Hidden -PassThru
+    $hog=Start-Process (Join-Path $tmp 'hog.exe') -WindowStyle Hidden -PassThru
+    try{
+        # Some hosted runners launch child processes below Normal. The test hog is synthetic, so normalize
+        # its starting priority before measurement and verify CPU care itself makes the later change.
+        $hogInitial=Get-Process -Id $hog.Id -ErrorAction Stop
+        $hogInitial.PriorityClass=[System.Diagnostics.ProcessPriorityClass]::Normal
+        Assert-That ([string]$hogInitial.PriorityClass -eq 'Normal') 'The synthetic test hog starts at Normal priority.'
+        $hogStartSession=[int]$hogInitial.SessionId
+        $hogStartReason=Test-YumCpuBalanceEligible -P ([pscustomobject]@{Name='hog';Id=$hog.Id;SessionId=$hogStartSession;Priority=[string]$hogInitial.PriorityClass;Path=(Join-Path $tmp 'hog.exe')}) -ForegroundPid $game.Id -ForegroundName 'ping' -GamePid $game.Id -Settings (Get-YumCpuBalanceSettings)
+        Assert-That (-not $hogStartReason) ("The synthetic test hog must be eligible before CPU care starts. Reason: {0}" -f $hogStartReason)
+        try{ [System.Threading.Thread]::CurrentThread.Priority=[System.Threading.ThreadPriority]::AboveNormal }catch{}
+        $script:Yum.Config['CpuBalanceEnabled']=$true;$script:Yum.Config['CpuCareLevel']='Balanced';$script:Yum.Config['CpuCareStrongOnBattery']=$false
+        # Keep the normal restraint cap and raise only the test threshold so unrelated runner workloads are not changed.
+        $script:Yum.Config['CpuBalanceProcessPercent']=90
+        $script:Yum['CpuCareForegroundOverride']=$game.Id;$script:Yum['CpuCareGameOverride']=$game.Id
+        $ms=@()
+        for($i=0;$i -lt 7;$i++){ $sw=[Diagnostics.Stopwatch]::StartNew(); Invoke-YumCpuBalanceTick; $ms+=$sw.Elapsed.TotalMilliseconds; Start-Sleep -Milliseconds ([math]::Max(50,1000-[int]$sw.Elapsed.TotalMilliseconds)) }
+        $st=Get-YumCpuBalanceState
+        $hogProcess=Get-Process -Id $hog.Id -ErrorAction Stop
+        $hogSessionId=[int]$hogProcess.SessionId
+        $hogPriority=[string]$hogProcess.PriorityClass
+        $usageMap=$st['Usage']
+        $hogUse=if($null -ne $usageMap -and $usageMap.ContainsKey($hog.Id)){[double]$usageMap[$hog.Id]}else{-1.0}
+        $hotMap=$st['Hot']
+        $hogHot=if($null -ne $hotMap -and $hotMap.ContainsKey($hog.Id)){[int]$hotMap[$hog.Id]}else{0}
+        $alreadyRestrained=@($st.Restrained.Values | ForEach-Object { '{0}:{1}' -f $_.Name,$_.Id })
+        Assert-That ($st.Restrained.ContainsKey($hog.Id)) ("The test hog is held back. Runner session={0}, hog session={1}, starting session={2}, starting eligible reason='{3}', final priority={4}, measured usage={5:N1}%, hot ticks={6}, system load={7:N1}%, restrained={8}/{9} [{10}]." -f $currentSessionId,$hogSessionId,$hogStartSession,$hogStartReason,$hogPriority,$hogUse,$hogHot,[double]$st.SystemPercent,$st.Restrained.Count,(Get-YumCpuBalanceSettings).MaxRestrained,($alreadyRestrained -join ', '))
+        Assert-That ($hogPriority -in 'BelowNormal','Idle') ("The test hog's actual process priority must be lowered, not just recorded. Actual: {0}" -f $hogPriority)
+        $r=$st.Restrained[$hog.Id]
+        Assert-That ([string]$r.AppliedPriority -eq $hogPriority) ("Recorded priority must match Windows process priority. Recorded: {0}; actual: {1}" -f $r.AppliedPriority,$hogPriority)
+        $prof=Get-YumCpuProfile
+        if([uint64]$prof.HogMask -ne 0){ Assert-That ([bool]$r.Room -and [uint64]$r.RoomMask -ne 0) 'Room is made for the game (no strict-mode error on the record).' }
+        $steady=@($ms | Select-Object -Last 3 | Measure-Object -Maximum).Maximum
+        Assert-That ($steady -lt 600) ('Steady checks under full load should be well under 1 s, worst was {0:N0} ms.' -f $steady)
+    }finally{
+        try{ Restore-YumCpuBalanceAll -Why 'test' }catch{}
+        foreach($p in $hog,$game){ try{$p.Kill()}catch{} }
+        $script:Yum['CpuCareForegroundOverride']=0;$script:Yum['CpuCareGameOverride']=0
+        Start-Sleep -Milliseconds 300
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    
 }
-
 # 3b. While gaming the PC counts as busy from 50 % (focused re-test: starved game at 50-55 % whole-PC load).
 $cbx=[IO.File]::ReadAllText((Join-Path $root 'Core\CpuBalance.ps1'))
 Assert-That ($cbx -match '\$busyAt=if\(\$gamingNow\)\{\[math\]::Min\(\[double\]\$cfg\.SystemPercent,50\.0\)\}' -and $cbx -match 'if\(\$total -ge \$busyAt\)') 'Gaming lowers the busy trigger to 50 %.'

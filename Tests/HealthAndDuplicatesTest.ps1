@@ -24,13 +24,23 @@ try{
     $ms=$sw.ElapsedMilliseconds
     # 3. Duplicates: three true copies + a same-size file that differs in one byte (not a copy) + small copies (ignored).
     $bytes=New-Object byte[] (2MB); (New-Object Random 9).NextBytes($bytes)
-    [IO.File]::WriteAllBytes("$tmp\a\photo.jpg",$bytes); Start-Sleep -Milliseconds 50; [IO.File]::WriteAllBytes("$tmp\b\photo (1).jpg",$bytes); [IO.File]::WriteAllBytes("$tmp\c\photo copy.jpg",$bytes)
+    [IO.File]::WriteAllBytes("$tmp\a\photo.jpg",$bytes)
+    [IO.File]::WriteAllBytes("$tmp\b\photo (1).jpg",$bytes)
+    [IO.File]::WriteAllBytes("$tmp\c\photo copy.jpg",$bytes)
+    # Set distinct creation times explicitly: some virtualized filesystems have coarse timestamp resolution.
+    [IO.File]::SetCreationTimeUtc("$tmp\a\photo.jpg",[datetime]::UtcNow.AddMinutes(-3))
+    [IO.File]::SetCreationTimeUtc("$tmp\b\photo (1).jpg",[datetime]::UtcNow.AddMinutes(-2))
+    [IO.File]::SetCreationTimeUtc("$tmp\c\photo copy.jpg",[datetime]::UtcNow.AddMinutes(-1))
     $d=$bytes.Clone(); $d[1500000]=$d[1500000] -bxor 1; [IO.File]::WriteAllBytes("$tmp\b\other.jpg",$d)
     [IO.File]::WriteAllBytes("$tmp\a\small.txt",[byte[]](1..200)); [IO.File]::WriteAllBytes("$tmp\b\small.txt",[byte[]](1..200))
     $sh=[hashtable]::Synchronized(@{Phase='';Files=0;Total=0;Done=0;Groups=0;Cancel=$false})
     $groups=@(Find-YumDuplicateFiles -Path $tmp -Shared $sh)
     Assert-That ($groups.Count -eq 1 -and @($groups[0].Files).Count -eq 3 -and $groups[0].Wasted -eq 4MB) ("One group of 3 true copies: {0} groups" -f $groups.Count)
-    Assert-That ($groups[0].Files[0].Path -eq "$tmp\a\photo.jpg") 'The oldest copy is the one kept.'
+    $expectedKeep=[IO.Path]::GetFullPath((Join-Path $tmp 'a\photo.jpg'))
+    $actualKeep=[IO.Path]::GetFullPath([string]$groups[0].Files[0].Path)
+    $created=@("$tmp\a\photo.jpg","$tmp\b\photo (1).jpg","$tmp\c\photo copy.jpg" | ForEach-Object { $fi=Get-Item -LiteralPath $_; '{0}={1:o}' -f $fi.FullName,$fi.CreationTimeUtc })
+    $keepMatches=[string]::Equals($actualKeep,$expectedKeep,[StringComparison]::OrdinalIgnoreCase)
+    Assert-That $keepMatches ("The oldest copy is the one kept. Expected: {0}; actual: {1}; creation times: {2}" -f $expectedKeep,$actualKeep,($created -join '; '))
     $rows=@(ConvertTo-YumDuplicateRows -Groups $groups)
     Assert-That (-not $rows[0].Selected -and $rows[1].Selected -and $rows[2].Selected) 'Copies ticked, original not.'
     # Ticking every copy still keeps one.
