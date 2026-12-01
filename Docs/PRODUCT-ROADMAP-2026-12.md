@@ -86,15 +86,6 @@ Add version-aware Recommended / Private / Strict profiles with a preview of each
 - Package-manager distribution only after signed builds and reproducible release evidence are established.
 - Enterprise multi-PC or remote management only after there is a clear support, privacy, update and security operating model.
 
-## Do not build
-
-- A YUMRAM-owned antivirus engine or kernel minifilter in the current product phase.
-- YUMRAM VPN servers or a paid VPN service.
-- A proprietary full-disk imaging/backup engine.
-- A giant unreviewed driver catalogue.
-- Registry cleaning/defragmentation as a performance feature.
-- Unattended killing, memory purging, timer-resolution changes, or privacy tweaks as the default.
-
 These areas have high ongoing security, legal, reliability or support costs and are better handled by established products or Windows itself.
 
 ## Release gates
