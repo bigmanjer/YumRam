@@ -1,5 +1,11 @@
 # Changelog
 
+# YUMRAM 5.27.1 — Stability and reliability fixes
+
+- **More accurate stability results on low-memory PCs:** if Windows cannot allocate the RAM test block, YUMRAM reports that RAM was not tested instead of implying a pass or faulty RAM. CPU and RAM errors already detected remain visible even if the test is cancelled or RAM allocation fails.
+- **More consistent duplicate cleanup:** metadata is refreshed before choosing the retained copy; exact duplicates are ordered by UTC creation time with a full-path tie-breaker, so the same original is kept when filesystem timestamps have coarse precision.
+- **Safer release packaging:** staged file paths are normalized and checked against the staging directory before being added to the ZIP. Regression tests verify that the launcher and app script are present and that user configuration, statistics, and intelligence data are excluded.
+
 # YUMRAM 5.27.0 — Start apps later, a built-in stability test, Simple / Detailed view, known problems
 
 - **Start 1 minute after sign-in** (Startup apps; Autoruns / Startup Delayer): an app that does not need to be there the
