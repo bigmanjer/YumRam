@@ -689,7 +689,7 @@ function Invoke-YumApplyTarget {
 function Test-YumSingleInstance {try{$mutex=New-Object System.Threading.Mutex($false,'Local\YUMRAM-V5-SingleInstance');$owned=$false;try{$owned=$mutex.WaitOne(0)}catch [System.Threading.AbandonedMutexException]{$owned=$true};if(-not $owned){$mutex.Dispose();$shown=$false;try{$ev=[System.Threading.EventWaitHandle]::OpenExisting('Local\YUMRAM-V5-ShowWindow');[void]$ev.Set();$ev.Dispose();$shown=$true}catch{};if(-not $shown){[System.Windows.MessageBox]::Show('YUMRAM is already running. Look for its icon near the clock.','YUMRAM','OK','Information')|Out-Null};return $false};try{$script:Yum['ShowSignal']=New-Object System.Threading.EventWaitHandle($false,[System.Threading.EventResetMode]::AutoReset,'Local\YUMRAM-V5-ShowWindow')}catch{};$script:Yum.SingleInstanceMutex=$mutex;$script:Yum.SingleInstanceOwned=$true;return $true}catch{Write-YumLogException -Context 'Single instance check failed' -Exception $_.Exception;return $true}}
 function Stop-YumSingleInstance {try{if($script:Yum.SingleInstanceOwned -and $script:Yum.SingleInstanceMutex){try{$script:Yum.SingleInstanceMutex.ReleaseMutex()}catch{};$script:Yum.SingleInstanceMutex.Dispose()}}catch{}finally{$script:Yum.SingleInstanceMutex=$null;$script:Yum.SingleInstanceOwned=$false}}
 function Start-YumApplicationUi {
-    $path=Join-Path $script:Yum.Root 'UI\Xaml\MainWindow.xaml';if(-not(Test-Path -LiteralPath $path)){throw "Missing main window XAML: $path"};[xml]$xaml=Read-YumXamlText -Path $path;$reader=New-Object System.Xml.XmlNodeReader $xaml;$script:Yum.Window=[Windows.Markup.XamlReader]::Load($reader);$script:Yum.Ui=[ordered]@{};foreach($n in @('Intelligence','TelemetryStatus','QuickMonitorStatus','QuickMonitorTelemetry','ModeHelp','Mode','Status','Available','Memory','CPU','GPU','GpuVram','MiniBarButton','GpuName','CpuTemp','GpuTemp','DiskTemp','GpuRing','GpuRingTrack','GpuRingState','DiskCard','DiskRing','DiskRingTrack','DiskRingState','DiskFree','DiskBusy','DiskSpeed','DiskDetail','DiskSpaceBar','DiskSpaceText','SideScanPanel','SideScanText','SideScanBar','PageBusyBar','Game','Usage','MemoryBar','Target','TargetStatus','TargetBar','Graph','FreeRam','DeepReclaim','ReclaimCenter','ReclaimStatus','Monitor','ModeBox','TargetBox','Apply','AutoGame','ProtectGame','AutoClean','PriorityBox','Processes','Settings','About','Footer','VersionStatus','MemoryRing','MemoryRingText','MemoryRingTrack','MemoryRingState','CpuRing','CpuRingText','CpuRingTrack','CpuRingState','CpuSpeed','CpuDetails','CpuBusiest','CpuCareStatus','Range30s','Range5m','Range1h','Range12h','GraphCaption','NavOverview','Health','HealthLink','NavHeadMonitor','NavHeadClean','NavHeadProtect','NavHeadKnow','BadgeHealth','BadgeHealthText','BadgeSecurity','BadgeSecurityText','BadgeUpdates','BadgeUpdatesText','Startup','WindowsBloat','DiskCleanup','DiskSpace','Uninstaller','Security','Updates','PageHost','OverviewPage','Sidebar','SidebarToggle','SideBrand','SideVersion','SideStatusPanel','SideRamText','SideRamBar','SideRamCompact','HotkeyHint','FreedToday','FreedTodayRuns','FreedTotal','FreedTotalRuns','CpuBalanceToggle','CpuBalanceText','CpuBalanceCount','CpuBalancePill','CpuCareTitle','UpdateBanner','UpdateNotes','UpdateInstall','UpdateTitle','UpdateText')){$script:Yum.Ui[$n]=$script:Yum.Window.FindName($n)};Apply-YumUiConfig;if($null -ne $script:Yum.Ui.VersionStatus){$script:Yum.Ui.VersionStatus.Text=('YUMRAM V{0}' -f [string]$script:Yum.Config.Version)};if($null -ne $script:Yum.Ui.SideVersion){$script:Yum.Ui.SideVersion.Text=('version {0} beta' -f [string]$script:Yum.Config.Version)}
+    $path=Join-Path $script:Yum.Root 'UI\Xaml\MainWindow.xaml';if(-not(Test-Path -LiteralPath $path)){throw "Missing main window XAML: $path"};[xml]$xaml=Read-YumXamlText -Path $path;$reader=New-Object System.Xml.XmlNodeReader $xaml;$script:Yum.Window=[Windows.Markup.XamlReader]::Load($reader);$script:Yum.Ui=[ordered]@{};foreach($n in @('Intelligence','TelemetryStatus','QuickMonitorStatus','QuickMonitorTelemetry','ModeHelp','Mode','Status','Available','Memory','CPU','GPU','GpuVram','MiniBarButton','GpuName','CpuTemp','GpuTemp','DiskTemp','GpuRing','GpuRingTrack','GpuRingState','DiskCard','DiskRing','DiskRingTrack','DiskRingState','DiskFree','DiskBusy','DiskSpeed','DiskDetail','DiskSpaceBar','DiskSpaceText','SideScanPanel','SideScanText','SideScanBar','PageBusyBar','Game','Usage','MemoryBar','Target','TargetStatus','TargetBar','Graph','FreeRam','DeepReclaim','ReclaimCenter','ReclaimStatus','Monitor','ModeBox','TargetBox','Apply','AutoGame','ProtectGame','AutoClean','PriorityBox','Processes','Settings','About','Footer','VersionStatus','MemoryRing','MemoryRingText','MemoryRingTrack','MemoryRingState','CpuRing','CpuRingText','CpuRingTrack','CpuRingState','CpuSpeed','CpuDetails','CpuBusiest','CpuCareStatus','Range30s','Range5m','Range1h','Range12h','GraphCaption','NavOverview','Health','HealthLink','NavHeadMonitor','NavHeadClean','NavHeadProtect','NavHeadKnow','BadgeHealth','BadgeHealthText','BadgeSecurity','BadgeSecurityText','BadgeUpdates','BadgeUpdatesText','Startup','WindowsBloat','DiskCleanup','DiskSpace','Uninstaller','Security','Updates','PageHost','OverviewPage','Sidebar','SidebarToggle','SideBrand','SideVersion','SideStatusPanel','SideRamText','SideRamBar','SideRamCompact','HotkeyHint','FreedToday','FreedTodayRuns','FreedTotal','FreedTotalRuns','CpuBalanceToggle','CpuBalanceText','CpuBalanceCount','CpuBalancePill','CpuCareTitle','UpdateBanner','UpdateNotes','UpdateInstall','UpdateTitle','UpdateText','IntelBanner','IntelRun','IntelLater')){$script:Yum.Ui[$n]=$script:Yum.Window.FindName($n)};Apply-YumUiConfig;if($null -ne $script:Yum.Ui.VersionStatus){$script:Yum.Ui.VersionStatus.Text=('YUMRAM V{0}' -f [string]$script:Yum.Config.Version)};if($null -ne $script:Yum.Ui.SideVersion){$script:Yum.Ui.SideVersion.Text=('version {0} beta' -f [string]$script:Yum.Config.Version)}
     # 5.16.2: YUMRAM's own taskbar identity and window look (not PowerShell's).
     try{ Set-YumProcessIdentity; Register-YumWindowLook }catch{}
     # 5.15.9: start the background live readings now so the Overview has numbers when it first draws.
@@ -738,6 +738,12 @@ function Start-YumApplicationUi {
     $script:Yum.Ui.PriorityBox.Add_SelectionChanged({if(-not $script:Yum.SuppressUiEvents -and $script:Yum.Ui.PriorityBox.SelectedItem){$choice=[string]$script:Yum.Ui.PriorityBox.SelectedItem.Content;if($choice -like 'High*'){$answer=[System.Windows.MessageBox]::Show($script:Yum.Window,"High priority gives the game more CPU scheduling preference. It does not increase RAM or GPU capacity, and Microsoft recommends using High with care because a CPU-bound high-priority process can consume most available CPU time.`n`nApply High priority to detected games?",'YUMRAM - Game Priority','YesNo','Warning');if($answer -ne [System.Windows.MessageBoxResult]::Yes){$script:Yum.SuppressUiEvents=$true;try{$script:Yum.Ui.PriorityBox.SelectedIndex=0}catch{}finally{$script:Yum.SuppressUiEvents=$false};Update-YumConfigValue -Name GamePriority -Value 'KeepExisting';return}}$stored=switch -Regex ($choice){'^Keep Existing'{'KeepExisting'};'^Above Normal'{'AboveNormal'};'^High'{'High'};default{'Normal'}};Update-YumConfigValue -Name GamePriority -Value $stored}})
     $script:Yum.Ui.AutoGame.Add_Click({if(-not $script:Yum.SuppressUiEvents){Update-YumConfigValue -Name AutoDetectGames -Value ([bool]$script:Yum.Ui.AutoGame.IsChecked)}})
     $script:Yum.Ui.ProtectGame.Add_Click({if(-not $script:Yum.SuppressUiEvents){Update-YumConfigValue -Name ProtectGame -Value ([bool]$script:Yum.Ui.ProtectGame.IsChecked)}})
+    # 5.27.3: first-run offer to run Intelligence (one click; never started without asking - it researches online).
+    try{
+        $script:Yum.Ui.IntelRun.Add_Click({ try{ Start-YumFirstIntelligenceScan }catch{ Write-YumLogException -Context 'First Intelligence scan failed' -Exception $_.Exception } })
+        $script:Yum.Ui.IntelLater.Add_Click({ try{ Update-YumConfigValue -Name IntelligenceIntroDone -Value $true }catch{}; $script:Yum.Ui.IntelBanner.Visibility='Collapsed' })
+        $script:Yum.Ui.IntelBanner.Visibility=$(if(Test-YumIntelligenceIntroDue){'Visible'}else{'Collapsed'})
+    }catch{ Write-YumLogException -Context 'Intelligence banner failed' -Exception $_.Exception }
     $script:Yum.Ui.UpdateInstall.Add_Click({Invoke-YumInstallUpdate})
     if($null -ne $script:Yum.Ui['MiniBarButton']){ $script:Yum.Ui.MiniBarButton.Add_Click({ Show-YumMiniBar }) }
     if($null -ne $script:Yum.Ui['HealthLink']){ $script:Yum.Ui.HealthLink.Add_Click({ try{ Open-YumPage -Key 'Health' }catch{} }); try{ Update-YumHealthLink }catch{} }
@@ -880,4 +886,29 @@ function Start-YumRamApplication {
     Write-YumLog ("YUMRAM {0} starting." -f $script:Yum.Config.Version)
     Write-YumLog 'Startup phase: loading main UI.'
     Start-YumApplicationUi
+}
+
+function Test-YumIntelligenceIntroDue {
+    # True until the first Intelligence scan or "Not now". Someone who already has Intelligence data never sees it.
+    if([bool]$script:Yum.Config['IntelligenceIntroDone']){ return $false }
+    try{ $db=[string]$script:Yum.IntelligenceDbFile; if($db -and [IO.File]::Exists($db) -and (New-Object IO.FileInfo $db).Length -gt 512){ return $false } }catch{}
+    return $true
+}
+
+function Start-YumFirstIntelligenceScan {
+    # Opens Intelligence and presses its Run scan button once the page is ready.
+    try{ Update-YumConfigValue -Name IntelligenceIntroDone -Value $true }catch{}
+    $script:Yum.Ui.IntelBanner.Visibility='Collapsed'
+    Open-YumPage -Key 'Intelligence'
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(300); $t.Tag=@{Tries=0}
+    $t.Add_Tick({ param($s,$e)
+        $s.Tag.Tries++; if($s.Tag.Tries -gt 40){ $s.Stop(); return }
+        try{
+            $p=$script:Yum.Pages['Intelligence']; if($null -eq $p -or $null -eq $p.Window){ return }
+            $b=$p.Window.FindName('Refresh'); if($null -eq $b -or $null -eq $b.Tag -or -not $b.IsEnabled){ return }
+            $s.Stop()
+            if(-not ([bool]$b.Tag.Busy -or [bool]$b.Tag.ResearchBusy)){ $b.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+        }catch{ $s.Stop() }
+    })
+    $t.Start()
 }

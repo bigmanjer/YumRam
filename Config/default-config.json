@@ -343,6 +343,7 @@
   "IntelligenceRefreshSeconds": 0,
   "ProcessCpuSampleIntervalSeconds": 1.0,
   "IntelligenceResearchEnabled": true,
+  "IntelligenceIntroDone": false,
   "EnableOnlineResearch": true,
   "ShowTrayIcon": true,
   "MinimizeToTray": true,

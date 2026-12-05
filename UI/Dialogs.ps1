@@ -2306,6 +2306,7 @@ function Start-YumIntelligenceScanAsync {
                 Write-YumLog ('Research queue prepared: {0} unresolved records.' -f $researchInput.Count)
                 Update-YumIntelligenceList -State $ctx.State
                 $ctx.State.LastScan.Text=('Updated {0:HH:mm:ss} — {1} processes, {2} services, {3} apps' -f [datetime]$ctx.State.Data.Timestamp,$ctx.State.Data.ProcessCount,$ctx.State.Data.ServiceCount,$ctx.State.Data.AppCount)
+                try{ if(-not [bool]$script:Yum.Config['IntelligenceIntroDone']){ Update-YumConfigValue -Name IntelligenceIntroDone -Value $true }; $script:Yum.Ui.IntelBanner.Visibility='Collapsed' }catch{}   # 5.27.3: the first-run offer is done
                 # RUN SCAN owns the complete intelligence workflow. As soon as the inventory exists,
                 # automatically research only unresolved live records. This keeps the user to one button.
                 if($researchInput.Count -gt 0 -and -not $ctx.State.ResearchBusy){
