@@ -595,8 +595,12 @@ function New-YumRunLeftoverRow { param($Entry,[string]$Note) return [pscustomobj
 function Find-YumOrphanLeftovers {
     # Returns the same rows as Find-YumProgramLeftovers, plus Program (who left it, when known).
     # -Roots / -MenuFolders / -NoSystem: for tests (other folders; skip services, tasks and startup entries).
-    param($Programs=$null,[int]$MaxSeconds=90,$Roots=$null,$MenuFolders=$null,[switch]$NoSystem)
+    # -Progress (synchronized hashtable): Current / Done / Total for the page's progress strip.
+    param($Programs=$null,[int]$MaxSeconds=90,$Roots=$null,$MenuFolders=$null,[switch]$NoSystem,[hashtable]$Progress)
     $sw=[Diagnostics.Stopwatch]::StartNew()
+    $step={ param([string]$Text,[int]$Done) if($null -ne $Progress){ $Progress.Current=$Text; $Progress.Done=$Done } }
+    if($null -ne $Progress){ $Progress.Total=10 }
+    & $step 'what is still installed, running or starting with Windows' 0
     if($null -eq $Programs){ $Programs=@(Get-YumInstalledPrograms) }
     $rows=New-Object System.Collections.Generic.List[object]
     # What is still in use: install folders, uninstallers, icons, services, drivers, tasks, startup entries, processes.
@@ -628,7 +632,10 @@ function Find-YumOrphanLeftovers {
     ) | Where-Object { $_.P -and [IO.Directory]::Exists($_.P) }
     if($null -ne $Roots){ $scanRoots=@($Roots) }
     $seenRoot=@{}
+    if($null -ne $Progress){ $Progress.Total=@($scanRoots).Count+2 }
+    $ri=0
     foreach($r in $scanRoots){
+        $ri++; & $step ('folders in '+[string]$r.P) $ri
         $rl=([string]$r.P).TrimEnd('\').ToLowerInvariant(); if($seenRoot.ContainsKey($rl)){continue}; $seenRoot[$rl]=$true
         $dirs=@(); try{ $dirs=@([IO.Directory]::GetDirectories($r.P)) }catch{}
         foreach($d in $dirs){
@@ -658,6 +665,7 @@ function Find-YumOrphanLeftovers {
         }
     }
     # Shortcuts (Start menu, desktop) whose program is gone.
+    & $step 'shortcuts, scheduled tasks and start-with-Windows entries' ($ri+1)
     $shell=$null; try{ $shell=New-Object -ComObject WScript.Shell }catch{}
     if($null -ne $shell){
         $menus=@((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),[Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and [IO.Directory]::Exists($_) } | Select-Object -Unique

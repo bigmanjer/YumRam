@@ -130,6 +130,42 @@ function Set-YumUninstallBusy {
     # any more (Windows paints disabled lists washed-out white); it is dimmed and ignores clicks while YUMRAM works.
     try{ $State.Ui.Items.IsHitTestVisible=-not $Busy; $State.Ui.Items.Focusable=-not $Busy; $State.Ui.Items.Opacity=$(if($Busy){0.45}else{1.0}) }catch{}
     if($Text){ $State.Ui.Details.Text=$Text }
+    # 5.27.3 (user: "i like this one … swap the one for uninstall page"): the Disk cleanup progress strip above the list.
+    if($Busy){
+        if(-not [bool]$State['BusySince']){ $State.BusySince=[DateTime]::Now }
+        if($Text){ $State.BusyLabel=$Text }
+        if($null -eq $State['BusyTimer']){
+            $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(500); $t.Tag=$State
+            $t.Add_Tick({ param($s,$e) try{ Update-YumUninstallStrip -State $s.Tag }catch{} }); $State.BusyTimer=$t
+        }
+        $State.BusyTimer.Start()
+    } else {
+        if($null -ne $State['BusyTimer']){ $State.BusyTimer.Stop() }
+        $State.BusySince=$null; $State.BusyProgress=$null
+    }
+    Update-YumUninstallStrip -State $State
+}
+
+function Update-YumUninstallStrip {
+    param([hashtable]$State)
+    $ui=$State.Ui; if($null -eq $ui['BusyStrip']){ return }
+    if(-not [bool]$State.Busy){ $ui.BusyStrip.Visibility='Collapsed'; $ui.BusyBar.IsIndeterminate=$false; return }
+    $ui.BusyStrip.Visibility='Visible'
+    $secs=0; try{ $secs=[int]([DateTime]::Now-[datetime]$State.BusySince).TotalSeconds }catch{}
+    $time=if($secs -ge 60){'{0}:{1:00}' -f [int][math]::Floor($secs/60),($secs%60)}else{'{0} s' -f $secs}
+    $p=$State['BusyProgress']
+    if($null -ne $p -and [int]$p.Total -gt 0){
+        # Real steps (the leftover search): which part, how many of how many.
+        $tot=[int]$p.Total; $done=[math]::Min($tot,[int]$p.Done)
+        $ui.BusyBar.IsIndeterminate=$false; $ui.BusyBar.Value=[math]::Min(99,100*($done+0.3)/$tot)
+        $ui.BusyText.Text=('Checking {0}…' -f [string]$p.Current)
+        $ui.BusyCount.Text=('{0} of {1}  •  {2}' -f $done,$tot,$time)
+    } else {
+        # A program's own uninstaller or a restore point: no steps to count, so a moving band and the time so far.
+        $ui.BusyBar.IsIndeterminate=$true
+        $ui.BusyText.Text=[string]$State['BusyLabel']
+        $ui.BusyCount.Text=$time
+    }
 }
 
 function Start-YumUninstallFlow {
@@ -256,8 +292,9 @@ function Start-YumOrphanSearch {
     Set-YumUninstallBusy -State $State -Busy $true -Text 'Looking for what programs removed earlier left behind (about a minute)…'
     $ui.PanelLabel.Text='LEFTOVERS'; $ui.ExplainTitle.Text='Leftovers of removed programs'; $ui.ExplainSub.Text=''
     $ui.ExplainAdvice.Text='Checking program folders, settings folders, shortcuts, scheduled tasks and start-with-Windows entries against everything still installed, running or registered…'; $ui.ExplainBody.Visibility='Collapsed'; $ui.LeftPanel.Visibility='Collapsed'
+    $State.BusyProgress=[hashtable]::Synchronized(@{Total=0;Done=0;Current=''})
     $ps=[powershell]::Create()
-    [void]$ps.AddScript({ param([string]$Root,$Y,$Programs) foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Uninstaller.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; @(Find-YumOrphanLeftovers -Programs $Programs) }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($(if(@($State.All).Count){@($State.All)}else{$null}))
+    [void]$ps.AddScript({ param([string]$Root,$Y,$Programs,$Progress) foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Uninstaller.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; @(Find-YumOrphanLeftovers -Programs $Programs -Progress $Progress) }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($(if(@($State.All).Count){@($State.All)}else{$null})).AddArgument($State.BusyProgress)
     $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State}
     $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=$job
     $t.Add_Tick({param($s,$e)
@@ -375,7 +412,7 @@ function Show-YumUninstaller {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Uninstaller.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','FindOrphans','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History','LookUp','WebSearch','OnlineText','OnlineSource'){ $ui[$n]=$window.FindName($n) }
+        foreach($n in 'Items','Reload','BusyStrip','BusyText','BusyCount','BusyBar','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','FindOrphans','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History','LookUp','WebSearch','OnlineText','OnlineSource'){ $ui[$n]=$window.FindName($n) }
         $state=@{Window=$window;Ui=$ui;All=@();Shown=@();Busy=$false;Current=$null;WaitTimer=$null;Leftovers=@();LeftProgram=$null}
         $window.Tag=$state
         foreach($c in 'Items','Reload','FindOrphans','Search','SortBy','Uninstall','OpenLocation','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','LookUp','WebSearch','OnlineSource'){ $ui[$c].Tag=$state }

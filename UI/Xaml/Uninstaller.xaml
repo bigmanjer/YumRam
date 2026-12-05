@@ -15,7 +15,9 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
     <!-- Header -->
-    <DockPanel Margin="0,0,0,12">
+    <!-- 5.27.3: the description runs under the title row at full width (the header buttons squeezed it). -->
+    <StackPanel Margin="0,0,0,12">
+    <DockPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,12,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
@@ -24,12 +26,11 @@
         <Button x:Name="History" Content="History" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Everything uninstalled and cleaned up with YUMRAM (uninstall-history.txt)."/>
             <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the list of installed programs again."/>
       </StackPanel>
-      <StackPanel>
-        <TextBlock Text="Uninstall programs" Style="{StaticResource AppTitle}"/>
+        <TextBlock Text="Uninstall programs" Style="{StaticResource AppTitle}" VerticalAlignment="Top"/>
+    </DockPanel>
         <TextBlock Text="Every program and Store app installed on this PC. Uninstall runs the program's own uninstaller (the same one Settings &gt; Apps uses); afterwards YUMRAM finds what it left behind. Leftovers go to the Recycle Bin and registry entries are backed up first, so nothing is lost for good." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
         <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Our advice:  "/><Run Text="Your call" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" remove it if you do not use it  •  "/><Run Text="Careful" Foreground="{StaticResource Pink}" FontWeight="SemiBold"/><Run Text=" other programs, games or your devices may need it  •  "/><Run Text="Broken entry" Foreground="{StaticResource Warning}" FontWeight="SemiBold"/><Run Text=" the program is already gone - only its entry is left"/></TextBlock>
-      </StackPanel>
-    </DockPanel>
+    </StackPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
@@ -55,6 +56,16 @@
               <TextBlock x:Name="SearchHint" Text="🔍  Search programs or publishers…" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource TextMuted}" FontSize="13"/>
             </Grid>
           </DockPanel>
+          <!-- 5.27.3 (user: "i like this one … swap the one for uninstall page"): the Disk cleanup progress strip, here too. -->
+          <Border x:Name="BusyStrip" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,0,12,8" Padding="10,4,10,5" CornerRadius="6" Background="#1AA855F7" BorderBrush="#40A855F7" BorderThickness="1">
+            <StackPanel>
+              <DockPanel>
+                <TextBlock x:Name="BusyCount" DockPanel.Dock="Right" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <TextBlock x:Name="BusyText" Text="" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              </DockPanel>
+              <ProgressBar x:Name="BusyBar" Margin="0,4,0,0" Maximum="100" Foreground="#A855F7"/>
+            </StackPanel>
+          </Border>
           <ListView x:Name="Items" BorderThickness="0" Background="Transparent" Margin="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListView.View><GridView>
               <GridViewColumn Header="Program" Width="330">

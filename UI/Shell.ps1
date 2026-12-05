@@ -86,7 +86,7 @@ function Get-YumPageBusyInfo {
     try{
         if($Key -in 'Intelligence','Health'){ $own=$true }
         elseif($null -ne $v.Ui){
-            foreach($n in 'CleanProgress','ClamBar','ActBusy'){ $c=$v.Ui[$n]; if($null -ne $c -and $c.Visibility -eq 'Visible'){ $own=$true } }
+            foreach($n in 'CleanProgress','ClamBar','ActBusy','BusyStrip'){ $c=$v.Ui[$n]; if($null -ne $c -and $c.Visibility -eq 'Visible'){ $own=$true } }
         }
     }catch{}
     return [pscustomobject]@{Key=$Key;Title=(Get-YumPageTitle -Key $Key);Text=$text;Percent=$pct;OwnBar=$own}

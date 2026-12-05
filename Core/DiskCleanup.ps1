@@ -321,9 +321,15 @@ function Get-YumOpenCacheApps {
 
 function Measure-YumDiskJunk {
     # Read-only: how much each category holds right now (what a click would remove).
+    # 5.27.3 (user: "loading bar on disk cleanup page"): -Progress (a synchronized hashtable) is told which category
+    # is being measured and how many are done, for the page's progress strip.
+    param([hashtable]$Progress)
     Initialize-YumDiskWalkType
     $admin=$false; try{ $admin=Test-YumIsElevated }catch{}
-    foreach($c in Get-YumDiskJunkCategories){
+    $cats=@(Get-YumDiskJunkCategories)
+    if($null -ne $Progress){ $Progress.Total=$cats.Count; $Progress.Done=0 }
+    foreach($c in $cats){
+        if($null -ne $Progress){ $Progress.Current=[string]$c.Name }
         $bytes=0L;$files=0L
         # 5.18.0: every category is measured by YUMRAM's own walker (the Recycle Bin too - its folders on each drive).
         foreach($r in @($c.Roots)){ if(-not $r){continue}; $w=[YumDiskWalk]::WalkEx([string]$r,[string[]]@($c.Patterns),[double]$c.MinAgeHours,$false,(Get-YumCatList $c 'SkipExt'),(Get-YumCatList $c 'SkipDirs')); $bytes+=$w.Bytes; $files+=$w.Files }
@@ -333,6 +339,7 @@ function Measure-YumDiskJunk {
         [pscustomobject]@{Key=$c.Key;Name=$c.Name;Advice=$c.Advice;Why=$c.Why;Effect=$c.Effect;Auto=[bool]$c.Auto;NeedsAdmin=[bool]$c.Admin;Locked=$locked;Bytes=$bytes;Files=$files;Special=$special;Roots=@($c.Roots | Where-Object { $_ -and [IO.Directory]::Exists([string]$_) })
             SizeText=$(if($windowsSizes){'Windows checks'}else{Format-YumBytes $bytes});Selected=($c.Advice -eq 'Clean' -and -not $locked -and $bytes -gt 0 -and -not $special)
             SubTitle=$(if($locked){'needs YUMRAM to run as administrator'}elseif($windowsSizes){'Windows'' own tool works out the size while cleaning (a few minutes)'}elseif($files -gt 0){('{0:N0} files' -f $files)}else{'nothing to clean'})}
+        if($null -ne $Progress){ $Progress.Done=[int]$Progress.Done+1; $Progress.Found=[double]$Progress.Found+[double]$bytes }
     }
 }
 

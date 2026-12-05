@@ -36,6 +36,19 @@ function Set-YumCleanProgress {
     # by itself and the strip says when it is up to date.
     param([hashtable]$State)
     $p=$State['Progress']; $ui=$State.Ui
+    $m=$State['Measure']
+    if($null -eq $p -and $null -ne $m){
+        # Measuring (opening the page, "Check again"): which category, how many of how many, found so far.
+        $ui.CleanProgress.Visibility='Visible'
+        $ui.CleanProgress.ToolTip='Measuring every category - nothing is removed. The list fills in when it is done.'
+        $mt=[math]::Max(1,[int]$m.Total); $md=[math]::Min($mt,[int]$m.Done); $ms=[int]([DateTime]::Now-[datetime]$m.Started).TotalSeconds
+        $ui.CleanProgressBar.IsIndeterminate=$false
+        $ui.CleanProgressBar.Foreground=Get-YumBrush '#A855F7'
+        $ui.CleanProgressBar.Value=$(if([int]$m.Total -gt 0){[math]::Min(99,100*($md+0.3)/$mt)}else{2})
+        $ui.CleanProgressText.Text=('Measuring: {0}…' -f $(if([string]$m.Current){[string]$m.Current}else{'getting ready'}))
+        $ui.CleanProgressCount.Text=$(if([int]$m.Total -gt 0){'{0} of {1}  •  {2} found  •  {3} s' -f $md,$mt,(Format-YumBytes ([double]$m.Found)),$ms}else{'{0} s' -f $ms})
+        return
+    }
     if($null -eq $p){ $ui.CleanProgress.Visibility='Collapsed'; return }
     $ui.CleanProgress.Visibility='Visible'
     $ui.CleanProgress.ToolTip=if([bool]$p.Finished){'Every ticked category is done; the list above was measured again. Details are under LAST CLEAN.'}else{'Cleaning one category at a time. Windows'' own tools (component store, Windows Disk Cleanup) can take a few minutes.'}
@@ -132,9 +145,13 @@ function Set-YumDiskRows {
 function Start-YumDiskMeasure {
     param([hashtable]$State,[string]$After='')
     $State.After=$After
-    Start-YumDiskWork -State $State -Busy 'Measuring caches and leftovers…' -Work { param($a) Measure-YumDiskJunk } -Argument $null -Done {
+    # 5.27.3 (user: "loading bar on disk cleanup page"): measuring shows the same strip as cleaning, category by category.
+    $State.Measure=[hashtable]::Synchronized(@{Total=0;Done=0;Current='';Found=0.0;Started=[DateTime]::Now})
+    Set-YumCleanProgress -State $State
+    Start-YumDiskWork -State $State -Busy 'Measuring caches and leftovers…' -Work { param($a) Measure-YumDiskJunk -Progress $a.Progress } -Argument @{Progress=$State.Measure} -Tick { param($st1) Set-YumCleanProgress -State $st1 } -Done {
         param($st,$res)
         $st.Busy=$false
+        $st.Measure=$null; Set-YumCleanProgress -State $st
         Set-YumDiskRows -State $st -Rows @($res)
         # 5.17.1: the list is up to date again after a clean - say so on the progress strip.
         if($null -ne $st['Progress'] -and [bool]$st.Progress['Refreshing']){ $st.Progress.Refreshing=$false; Set-YumCleanProgress -State $st }
