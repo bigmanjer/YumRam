@@ -34,6 +34,44 @@ function Get-YumVendorSupportUrl {
     return $url
 }
 
+function Get-YumAsusBiosLatest {
+    # 5.27.3 (user: "BIOS update doesn't take you to the direct updating page, just the download centre"): ASUS's own
+    # support data for this model (the list its BIOS tab shows) - newest version, date and the direct link to ASUS's
+    # Windows BIOS updater (or the BIOS file when there is no updater). Only ASUS's download server is accepted.
+    param([string]$Code,[int]$TimeoutSec=12)
+    if(-not $Code -or $Code -notmatch '^[A-Za-z0-9-]{4,20}$'){ return $null }
+    $m=$Code.ToLowerInvariant()
+    $u='https://www.asus.com/support/webapi/ProductV2/GetPDBIOS?website=global&model={0}&pdhashedid=&pdid=99999&cpu={1}&siteID=www&sitelang=' -f $m,$Code.ToUpperInvariant()
+    try{
+        [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $r=Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec $TimeoutSec -UserAgent 'YUMRAM'
+        $j=$r.Content | ConvertFrom-Json
+        if([string]$j.Status -ne 'SUCCESS' -or $null -eq $j.Result){ return $null }
+        $groups=@($j.Result.Obj)
+        $pick=$null; $kind=''
+        foreach($pref in @('BIOS Update (Windows)','BIOS')){
+            $g=$groups | Where-Object { [string]$_.Name -eq $pref } | Select-Object -First 1
+            if($g -and @($g.Files).Count){ $pick=@($g.Files)[0]; $kind=$(if($pref -eq 'BIOS'){'BIOS file (for the BIOS''s own EZ Flash)'}else{'Windows BIOS updater'}); break }
+        }
+        if($null -eq $pick){ return $null }
+        $path=[string]$pick.DownloadUrl.Global
+        $url=if($path -match '^/pub/'){ 'https://dlcdnets.asus.com'+$path }elseif($path -match '^https://dlcdnets\.asus\.com/pub/'){ $path }else{ '' }
+        if(-not $url){ return $null }
+        $date=$null; try{ $date=[datetime]::ParseExact([string]$pick.ReleaseDate,'yyyy/MM/dd',[Globalization.CultureInfo]::InvariantCulture) }catch{}
+        return [pscustomobject]@{Version=[string]$pick.Version;Date=$date;Size=[string]$pick.FileSize;Url=$url;Kind=$kind;Title=[string]$pick.Title}
+    }catch{ return $null }
+}
+
+function Compare-YumBiosVersion {
+    # ASUS: "FA706IC.500.TPMB" vs "302" -> compares 500 with 302. Returns -1 (older), 0 (same), 1 (newer), $null (unknown).
+    param([string]$Installed,[string]$Latest)
+    $a=$null; $b=$null
+    if($Installed -match '(?:^|\.)(\d{3,4})(?:\.|$)'){ $a=[int]$Matches[1] }
+    if($Latest -match '^\s*(\d{1,5})\s*$'){ $b=[int]$Matches[1] }
+    if($null -eq $a -or $null -eq $b){ return $null }
+    return [math]::Sign($a-$b)
+}
+
 function Get-YumGpuVendorUrl {
     param([string]$Name)
     switch -Regex ([string]$Name){
@@ -64,6 +102,8 @@ function Get-YumBiosDate {
 
 function Get-YumFirmwareInfo {
     # BIOS/UEFI version and date, the PC model, and where its maker publishes firmware.
+    # 5.27.3: -NoOnline skips asking the maker (ASUS) for its newest BIOS.
+    param([switch]$NoOnline)
     $b=$null;$cs=$null;$bb=$null
     try{ $b=Get-CimInstance Win32_BIOS -ErrorAction Stop }catch{}
     try{ $cs=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop }catch{}
@@ -74,7 +114,13 @@ function Get-YumFirmwareInfo {
     # and a numeric short date (06/03 vs 03/06) read as months off. The firmware's own text (SMBIOS: always
     # MM/DD/YYYY) is the exact date; it is shown spelled out ("16 Jun 2026").
     $date=Get-YumBiosDate -Cim $b
-    return [pscustomobject]@{Maker=$maker;Model=$model;Board=[string]$bb.Product;BiosVersion=[string]$b.SMBIOSBIOSVersion;BiosVendor=[string]$b.Manufacturer;BiosDate=$date;SupportUrl=(Get-YumVendorSupportUrl -Manufacturer $maker -Model $model -Board ([string]$bb.Product) -Serial ([string]$b.SerialNumber))}
+    # 5.27.3: ASUS - ask ASUS's support data for this model's newest BIOS (version, date, direct updater link).
+    $latest=$null
+    if($maker -match 'ASUS' -and -not $NoOnline){
+        $code=([string]$bb.Product).Trim(); if(-not $code -or $code -match '\s'){ $code=(([string]$model) -split '[\s_]' | Where-Object { $_ -match '^[A-Z]{1,3}\d{3,4}[A-Z0-9]{0,4}$' } | Select-Object -Last 1) }
+        $latest=Get-YumAsusBiosLatest -Code ([string]$code)
+    }
+    return [pscustomobject]@{Latest=$latest;Maker=$maker;Model=$model;Board=[string]$bb.Product;BiosVersion=[string]$b.SMBIOSBIOSVersion;BiosVendor=[string]$b.Manufacturer;BiosDate=$date;SupportUrl=(Get-YumVendorSupportUrl -Manufacturer $maker -Model $model -Board ([string]$bb.Product) -Serial ([string]$b.SerialNumber))}
 }
 
 function Get-YumGraphicsDrivers {
@@ -310,6 +356,21 @@ function ConvertTo-YumDeviceUpdateRows {
         $st=if($age -gt 730){'Info'}else{'Good'}
         $when=if($Firmware.BiosDate){ 'built {0} ({1})' -f $Firmware.BiosDate.ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture),$(if($age -lt 60){'recent'}elseif($age -lt 365){'{0:N0} months old' -f ($age/30)}else{'{0:N1} years old' -f ($age/365)}) }else{'date unknown'}
         $rows+=New-YumUpdateRow -Area 'Firmware' -Name ('BIOS / UEFI {0}' -f $Firmware.BiosVersion) -State $st -StateText $(if($st -eq 'Good'){'Recent'}else{'Check maker'}) -Text ('{0} {1}  •  {2}' -f $Firmware.Maker,$Firmware.Model,$when) -Advice ('If Windows Update has a firmware update for this PC it is listed above. Otherwise {0} publishes BIOS updates on this model''s support page - the button opens it. The date here is the firmware''s build date; the maker''s site often lists a release date a few weeks or months later for the same version, so compare the version number ({2}). Only update the BIOS if the maker lists a fix you need, with the charger plugged in.' -f $(if($Firmware.Maker){$Firmware.Maker}else{'the maker'}),$Firmware.Model,$Firmware.BiosVersion) -Action ('open:'+$Firmware.SupportUrl) -ActionText ('Open {0} support ›' -f $(if($Firmware.Maker -match 'ASUS'){'ASUS'}elseif($Firmware.Maker){($Firmware.Maker -split '\s')[0]}else{'maker'})) -Data $Firmware
+        # 5.27.3: what ASUS lists as newest for this model - "Latest", or "Update available" with ASUS's own updater.
+        $lt=$null; if($Firmware.PSObject.Properties['Latest']){ $lt=$Firmware.Latest }
+        if($null -ne $lt -and [string]$lt.Version){
+            $r=$rows[-1]; $cmp=Compare-YumBiosVersion -Installed ([string]$Firmware.BiosVersion) -Latest ([string]$lt.Version)
+            $ld=if($lt.Date){ $lt.Date.ToString('d MMM yyyy',[Globalization.CultureInfo]::InvariantCulture) }else{ 'date not given' }
+            if($cmp -eq -1){
+                $r.State='Warning'; $r.StateText='Update available'
+                $r.Text=('{0}  •  ASUS has BIOS {1} ({2}, {3})' -f $r.Text,$lt.Version,$ld,$lt.Size)
+                $r.Action=('open:'+[string]$lt.Url); $r.ActionText=('Download BIOS {0} from ASUS ›' -f $lt.Version)
+                $r.Advice=('ASUS lists BIOS {0} ({1}) for this {2}; this PC has {3}. The button downloads ASUS''s own {4} straight from ASUS''s server (dlcdnets.asus.com). Before running it: plug in the charger, close your work, and do not turn the PC off while it updates - it restarts by itself. Only update if you want the fixes ASUS lists on the model''s BIOS page ({5}).' -f $lt.Version,$ld,$Firmware.Model,$Firmware.BiosVersion,$lt.Kind,$Firmware.SupportUrl)
+            } elseif($null -ne $cmp){
+                $r.State='Good'; $r.StateText='Latest'
+                $r.Text=('{0}  •  newest on ASUS''s site: {1} ({2})' -f $r.Text,$lt.Version,$ld)
+            }
+        }
     }
     foreach($g in @($Gpus)){
         $age=if($g.Date){ ((Get-Date)-$g.Date).TotalDays }else{ -1 }

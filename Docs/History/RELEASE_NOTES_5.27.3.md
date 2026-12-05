@@ -4,6 +4,7 @@
 - **Leftovers of removed programs** (Uninstall programs, like IObit Uninstaller): finds what programs you removed earlier left behind: folders, broken shortcuts, scheduled tasks and start-with-Windows entries. Each folder shows how many files it holds and how big it is. Only safe items are ticked, and tasks and entries are backed up before they are removed.
 - **Disk cleanup on every drive**: Steam game libraries on any drive (shader caches and temp files), disk-check fragments (FOUND.000), and the free space of your other drives. "Every drive, Explorer-style" opens the new Disk space page.
 - **Loading bars**: Disk cleanup shows a progress bar while it measures, and Uninstall programs now has the same bar while it works.
+- **BIOS updates on ASUS PCs**: Updates now checks ASUS's own list for your exact model. It tells you whether your BIOS is the latest, and if it isn't, the button downloads ASUS's BIOS updater straight from ASUS. No more landing on a download centre.
 - **First start**: Overview offers to run an Intelligence scan with one click, so YUMRAM knows what is safe to touch. It is never started without asking.
 
 ### How to check the download

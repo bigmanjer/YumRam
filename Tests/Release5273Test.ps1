@@ -85,4 +85,14 @@ $mp=[hashtable]::Synchronized(@{}); $mrows=@(Measure-YumDiskJunk -Progress $mp)
 Assert-That ($mrows.Count -eq $cats.Count -and [int]$mp['Done'] -eq $cats.Count -and [int]$mp['Total'] -eq $cats.Count) 'Measuring reports every category as done.'
 $dcx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\DiskCleanup.xaml'))
 Assert-That ($dcx -match 'x:Name="SumDrivesMore"' -and $dcx -match 'x:Name="UsageExplorer"') 'Disk cleanup shows other drives and opens Disk space.'
-Write-Host 'Release5273Test passed (leftovers of removed programs, tasks and startup entries, file counts, disk space, every drive).'
+# BIOS: ASUS's newest BIOS for the model is compared with the PC's; an older BIOS gets ASUS's own updater link.
+. (Join-Path $repoRoot 'Core\DeviceUpdates.ps1')
+Assert-That ((Compare-YumBiosVersion 'FA706IC.500.TPMB' '302') -eq 1 -and (Compare-YumBiosVersion 'FA706IC.301' '302') -eq -1 -and (Compare-YumBiosVersion 'X505.302' '302') -eq 0 -and $null -eq (Compare-YumBiosVersion 'F.20' '302')) 'BIOS versions compare by number.'
+Assert-That ($null -eq (Get-YumAsusBiosLatest -Code 'bad code!')) 'Odd model codes are never sent.'
+$fake=[pscustomobject]@{Maker='ASUSTeK COMPUTER INC.';Model='ASUS Test FX000';Board='FX000';BiosVersion='FX000.301';BiosVendor='AMI';BiosDate=(Get-Date).AddYears(-1);SupportUrl='https://www.asus.com/supportonly/fx000/helpdesk_bios/'
+    Latest=[pscustomobject]@{Version='305';Date=[datetime]'2025-01-02';Size='9 MB';Url='https://dlcdnets.asus.com/pub/ASUS/x/FX000_305.exe';Kind='Windows BIOS updater';Title='BIOS Update for Windows'}}
+$bios=@(ConvertTo-YumDeviceUpdateRows -Offers ([pscustomobject]@{Items=@()}) -Firmware $fake -Gpus @()) | Where-Object Area -eq 'Firmware' | Select-Object -First 1
+Assert-That ($bios.StateText -eq 'Update available' -and $bios.Action -eq 'open:https://dlcdnets.asus.com/pub/ASUS/x/FX000_305.exe' -and $bios.ActionText -match '305') 'An older BIOS gets the direct ASUS updater.'
+$fake.BiosVersion='FX000.305'; $bios=@(ConvertTo-YumDeviceUpdateRows -Offers ([pscustomobject]@{Items=@()}) -Firmware $fake -Gpus @()) | Where-Object Area -eq 'Firmware' | Select-Object -First 1
+Assert-That ($bios.StateText -eq 'Latest' -and $bios.Action -like 'open:https://www.asus.com/supportonly/*') 'The newest BIOS says Latest.'
+Write-Host 'Release5273Test passed (leftovers of removed programs, tasks and startup entries, file counts, disk space, every drive, BIOS).'

@@ -25,6 +25,10 @@
   centre and run it"): a banner on Overview with *Run Intelligence scan* (one click opens it and starts the scan) and
   *Not now*. It is never auto-run, because the scan researches unknown items online. It is hidden for good after
   the first scan.
+- **BIOS: straight to the update** (user: "BIOS update doesn't take you to the direct updating page"): on ASUS PCs
+  Updates asks ASUS's support data (the list behind the model's BIOS tab) for the newest BIOS. *Latest* when yours
+  is current; otherwise *Update available* and a button that downloads ASUS's own Windows BIOS updater from ASUS's server
+  (dlcdnets.asus.com only). The check runs in the background with the rest of the Updates page.
 - **Donate link** moved to donatr.ee/bmjsoftware (old links are rewritten).
 
 # YUMRAM 5.27.2 — YUMRAM's own threat database, Scan with YUMRAM
