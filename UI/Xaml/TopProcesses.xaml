@@ -28,16 +28,16 @@
       </StackPanel>
       <StackPanel>
         <TextBlock Text="What's running" Style="{StaticResource AppTitle}"/>
-        <TextBlock Text="Every program using memory or CPU right now. Click one to see what it is in plain words. Updates itself every 2 seconds." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Every program using memory or CPU right now. Click one to see what it is in plain words. Updates itself every 2 seconds." ToolTipService.ShowDuration="60000"><Run Text="Every program using memory or CPU right now."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="RAM IN USE" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumUsed" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="AVAILABLE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumAvailable" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="CPU NOW" Style="{StaticResource StatLabel}" Foreground="{StaticResource SeriesCpu}"/><TextBlock x:Name="SumCpu" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumCpuBar" Maximum="100" Height="4" Margin="0,4,0,4" Foreground="{StaticResource SeriesCpu}"/><TextBlock x:Name="SumCpuTop" Text="measuring…" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="PROGRAMS RUNNING" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumPrograms" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><TextBlock x:Name="SumBiggest" Text="" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="RAM in use" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumUsed" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Available" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumAvailable" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="CPU now" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumCpu" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumCpuBar" Maximum="100" Height="4" Margin="0,4,0,4" Foreground="{StaticResource SeriesCpu}"/><TextBlock x:Name="SumCpuTop" Text="measuring…" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Programs running" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumPrograms" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><TextBlock x:Name="SumBiggest" Text="" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/></StackPanel></Border>
     </UniformGrid>
 
     <!-- List | details -->
@@ -98,32 +98,32 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="WHAT IS THIS?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="What is this?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a program" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainSub" Text="" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
             <TextBlock x:Name="ExplainWhat" Text="Pick any program in the list and YUMRAM explains what it is, whether you can close it, and what YUMRAM does with it." Style="{StaticResource Answer}" Margin="0,10,0,0"/>
             <StackPanel x:Name="ExplainBody" Visibility="Collapsed">
-              <TextBlock Text="HOW MUCH RAM?" Style="{StaticResource Question}"/>
+              <TextBlock Text="How much RAM?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainMemory" Style="{StaticResource Answer}"/>
-              <TextBlock Text="HOW BUSY IS IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="How busy is it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainCpu" Style="{StaticResource Answer}"/>
               <!-- 5.15.2: graphics memory (VRAM) this program holds, and moving it to the power-saving chip on 2-chip laptops -->
-              <TextBlock Text="GRAPHICS MEMORY (VRAM)?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Graphics memory (VRAM)?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainVram" Style="{StaticResource Answer}" Text="Checking…"/>
               <WrapPanel Margin="0,6,0,0">
                 <Button x:Name="GpuSaver" Content="Use the power-saving graphics chip" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="Windows' own per-app graphics setting (Settings > System > Display > Graphics). The program uses the built-in chip after it restarts, so its VRAM stays off your gaming chip. Undo is here too."/>
                 <Button x:Name="GpuSaverUndo" Content="Undo" Style="{StaticResource GhostButton}" Padding="10,3" Visibility="Collapsed"/>
               </WrapPanel>
-              <TextBlock Text="OUR ADVICE" Style="{StaticResource Question}"/>
+              <TextBlock Text="Our advice" Style="{StaticResource Question}"/>
               <Border x:Name="ExplainAdviceBadge" CornerRadius="3" Padding="10,3" HorizontalAlignment="Left" Background="{StaticResource Surface2}" BorderThickness="1"><TextBlock x:Name="ExplainAdviceLabel" Text="—" FontWeight="Bold" FontSize="13"/></Border>
-              <TextBlock Text="CAN I CLOSE IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Can I close it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainSafe" Style="{StaticResource Answer}"/>
-              <TextBlock Text="WHAT DOES YUMRAM DO WITH IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="What does YUMRAM do with it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainYum" Style="{StaticResource Answer}"/>
-              <TextBlock Text="WHERE IS IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Where is it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainPath" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-              <Button x:Name="OpenLocation" Content="📂  Show in File Explorer" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="Open the folder that contains this program, with the file selected."/>
-              <TextBlock Text="YOUR RULES FOR IT" Style="{StaticResource Question}"/>
+              <Button x:Name="OpenLocation" Content="  Show in File Explorer" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="Open the folder that contains this program, with the file selected."/>
+              <TextBlock Text="Your rules for it" Style="{StaticResource Question}"/>
               <CheckBox x:Name="RuleNeverTrim" Content="Never trim this program" ToolTip="Free RAM now, Deep reclaim and automatic care will leave its memory alone."/>
               <CheckBox x:Name="RuleNeverHold" Content="Never hold back its CPU" Margin="0,6,0,0" ToolTip="CPU care will never lower its priority or move it off cores."/>
             </StackPanel>

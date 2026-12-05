@@ -20,21 +20,20 @@
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,10,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the startup list from Windows again."/>
+        <Button x:Name="Reload" Content="  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the startup list from Windows again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Startup apps" Style="{StaticResource AppTitle}"/>
-        <TextBlock Text="Programs that start by themselves when you sign in. Every one that starts uses RAM all day, even if you never open it. Turning one off does not uninstall it - you can still open it yourself, and turn it back on here or in Task Manager." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Our advice:  "/><Run Text="Turn off (recommended)" Foreground="{StaticResource Success}" FontWeight="SemiBold"/><Run Text=" nothing breaks  •  "/><Run Text="Your call" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" depends whether you use it  •  "/><Run Text="Keep on" Foreground="{StaticResource Pink}" FontWeight="SemiBold"/><Run Text=" Windows, security or your devices need it"/></TextBlock>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Programs that start by themselves when you sign in. Every one that starts uses RAM all day, even if you never open it. Turning one off does not uninstall it - you can still open it yourself, and turn it back on here or in Task Manager.&#10;&#10;Our advice:  Turn off (recommended) nothing breaks&#10;Your call depends whether you use it&#10;Keep on Windows, security or your devices need it" ToolTipService.ShowDuration="60000"><Run Text="Programs that start when you sign in, and what they cost."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="START WITH WINDOWS" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumOn" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="TURNED OFF" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumOff" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="RAM THEY USE NOW" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumRam" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="SAFE TO TURN OFF" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumSuggest" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Start with Windows" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumOn" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Turned off" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumOff" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="RAM they use now" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumRam" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Safe to turn off" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumSuggest" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
     </UniformGrid>
 
     <!-- List | details -->
@@ -86,20 +85,20 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="SHOULD I TURN IT OFF?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="Should I turn it off?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a program" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainSub" Text="" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
             <TextBlock x:Name="ExplainAdvice" Text="Pick a program to see what it is, how much RAM it uses right now, and whether it is safe to stop it from starting with Windows." Style="{StaticResource Answer}" Margin="0,10,0,0"/>
             <StackPanel x:Name="ExplainBody" Visibility="Collapsed">
-              <TextBlock Text="RIGHT NOW" Style="{StaticResource Question}"/>
+              <TextBlock Text="Right now" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainNow" Style="{StaticResource Answer}"/>
-              <TextBlock Text="WHAT HAPPENS IF I TURN IT OFF?" Style="{StaticResource Question}"/>
+              <TextBlock Text="What happens if I turn it off?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainEffect" Style="{StaticResource Answer}"/>
-              <TextBlock Text="WHERE IS IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Where is it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainPath" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
               <Button x:Name="Toggle" Content="Turn off at startup" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" MinHeight="38"/>
               <Button x:Name="StartLater" Content="Start 1 minute after sign-in" Margin="0,8,0,0" ToolTip="YUMRAM opens it about a minute after you sign in, once the desktop is ready - Windows starts faster and the app still opens by itself. No administrator needed; Undo: Start normally."/>
-              <Button x:Name="OpenLocation" Content="📂  Show in File Explorer" Margin="0,8,0,0" ToolTip="Open the folder that contains this program, with the file selected."/>
+              <Button x:Name="OpenLocation" Content="  Show in File Explorer" Margin="0,8,0,0" ToolTip="Open the folder that contains this program, with the file selected."/>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

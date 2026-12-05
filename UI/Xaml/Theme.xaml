@@ -39,11 +39,11 @@
   <SolidColorBrush x:Key="SeriesCpu" Color="#FF9ECD"/>
   <SolidColorBrush x:Key="SeriesGpu" Color="#B7E3FF"/>
 
-  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <!-- 5.27.4: Windows' icon font. Both ship with Windows, nothing is downloaded. -->
   <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <!-- 5.20.0: Windows 11's own UI font (sharper at small sizes); Segoe UI on Windows 10. Titles use its Display cut. -->
-  <FontFamily x:Key="TitleFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+  <FontFamily x:Key="TitleFont">Segoe UI Variable Display, Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <CornerRadius x:Key="Radius">8</CornerRadius>
   <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
 

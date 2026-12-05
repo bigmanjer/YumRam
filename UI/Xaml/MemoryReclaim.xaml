@@ -21,7 +21,7 @@
       </StackPanel>
       <StackPanel>
         <TextBlock Text="RAM Reclaim Center" Style="{StaticResource AppTitle}"/>
-        <TextBlock Text="Free up memory now and see exactly what was taken back from idle programs and how much more RAM programs really got." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Free up memory now and see exactly what was taken back from idle programs and how much more RAM programs really got." ToolTipService.ShowDuration="60000"><Run Text="Free up memory and see exactly what was taken back."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
         <TextBlock x:Name="Summary" Text="Ready." Foreground="{StaticResource Success}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
       </StackPanel>
     </DockPanel>
@@ -29,15 +29,15 @@
     <!-- Measurements -->
     <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,-10,14">
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,10,0" ToolTip="RAM Windows can hand to programs right now (free + standby).">
-        <StackPanel><TextBlock Text="FREE FOR PROGRAMS" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Available" Text="-- GB" Style="{StaticResource StatValue}" Foreground="{StaticResource Success}"/></StackPanel></Border>
+        <StackPanel><TextBlock Text="Free for programs" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Available" Text="-- GB" Style="{StaticResource StatValue}" Foreground="{StaticResource Success}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,10,0" ToolTip="File cache held by Windows (reusable; counts toward Available).">
-        <StackPanel ToolTip="Cached files and pages Windows can hand out instantly. It already counts as Available RAM. Deep reclaim empties it, which moves it to Free."><TextBlock Text="CACHE (READY TO REUSE)" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Cache" Text="-- GB" Style="{StaticResource StatValue}"/></StackPanel></Border>
+        <StackPanel ToolTip="Cached files and pages Windows can hand out instantly. It already counts as Available RAM. Deep reclaim empties it, which moves it to Free."><TextBlock Text="Cache (ready to reuse)" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Cache" Text="-- GB" Style="{StaticResource StatValue}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,10,0" ToolTip="RAM nothing is using at all. It is normal for this to be small: Windows keeps spare RAM as cache instead.">
-        <StackPanel ToolTip="Completely unused memory (what Resource Monitor calls Free). Available RAM = Free + Standby cache, so a big jump here after Deep reclaim is mostly cache moving over, not extra room."><TextBlock Text="COMPLETELY EMPTY" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Commit" Text="-- GB" Style="{StaticResource StatValue}"/></StackPanel></Border>
+        <StackPanel ToolTip="Completely unused memory (what Resource Monitor calls Free). Available RAM = Free + Standby cache, so a big jump here after Deep reclaim is mostly cache moving over, not extra room."><TextBlock Text="Completely empty" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Commit" Text="-- GB" Style="{StaticResource StatValue}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,10,0" ToolTip="Memory YUMRAM took back from idle programs last time. They get it back by themselves when they need it.">
-        <StackPanel><TextBlock Text="TAKEN FROM IDLE APPS" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Potential" Text="-- MB" Style="{StaticResource StatValue}" Foreground="{StaticResource Brand}"/></StackPanel></Border>
+        <StackPanel><TextBlock Text="Taken from idle apps" Style="{StaticResource StatLabel}"/><TextBlock x:Name="Potential" Text="-- MB" Style="{StaticResource StatValue}" Foreground="{StaticResource Brand}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,10,0" ToolTip="How much more RAM programs could use after the last Free RAM, measured after Windows settled (the real result).">
-        <StackPanel><TextBlock Text="REAL GAIN LAST TIME" Style="{StaticResource StatLabel}"/><TextBlock x:Name="LastGain" Text="-- GB" Style="{StaticResource StatValue}" Foreground="{StaticResource Success}"/></StackPanel></Border>
+        <StackPanel><TextBlock Text="Real gain last time" Style="{StaticResource StatLabel}"/><TextBlock x:Name="LastGain" Text="-- GB" Style="{StaticResource StatValue}" Foreground="{StaticResource Success}"/></StackPanel></Border>
     </UniformGrid>
 
     <!-- Body: results | actions -->
@@ -79,12 +79,12 @@
             <StackPanel>
               <DockPanel><TextBlock DockPanel.Dock="Right" Text="any time" Style="{StaticResource Caption}" Foreground="{StaticResource Success}" VerticalAlignment="Center"/>
                 <TextBlock Text="Free RAM now" Style="{StaticResource SectionTitle}" Margin="0"/></DockPanel>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Trims up to 12 idle, identified programs"/>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Moves the Windows file cache to standby *"/>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Writes out changed memory waiting in RAM *"/>
-                  <TextBlock Style="{StaticResource Tick}" Text="✓  Merges identical memory pages (every 15 min) *"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Trims up to 12 idle, identified programs"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Moves the Windows file cache to standby *"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Writes out changed memory waiting in RAM *"/>
+                  <TextBlock Style="{StaticResource Tick}" Text="  Merges identical memory pages (every 15 min) *"/>
               <TextBlock Style="{StaticResource Tick}" Text="No slowdown: nothing you are using is touched." Foreground="{StaticResource TextMuted}" Margin="0,6,0,10"/>
-              <Button x:Name="FreeRam" Content="💜  Free RAM now" Style="{StaticResource PrimaryButton}" MinHeight="40"/>
+              <Button x:Name="FreeRam" Content="  Free RAM now" Style="{StaticResource PrimaryButton}" MinHeight="40"/>
             </StackPanel>
           </Border>
           <!-- Option 2 -->
@@ -92,13 +92,13 @@
             <StackPanel>
               <DockPanel><TextBlock DockPanel.Dock="Right" Text="biggest boost" Style="{StaticResource Caption}" Foreground="{StaticResource Warning}" VerticalAlignment="Center"/>
                 <TextBlock Text="Deep reclaim" Style="{StaticResource SectionTitle}" Margin="0"/></DockPanel>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Everything in Free RAM now, plus:"/>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Trims active programs too (up to 32)"/>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Empties every program's memory at once *"/>
-              <TextBlock Style="{StaticResource Tick}" Text="✓  Clears the standby cache *"/>
-                  <TextBlock Style="{StaticResource Tick}" Text="✓  Merges identical memory pages, every time *"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Everything in Free RAM now, plus:"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Trims active programs too (up to 32)"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Empties every program's memory at once *"/>
+              <TextBlock Style="{StaticResource Tick}" Text="  Clears the standby cache *"/>
+                  <TextBlock Style="{StaticResource Tick}" Text="  Merges identical memory pages, every time *"/>
               <TextBlock Style="{StaticResource Tick}" Text="Programs may feel slower for a few seconds while they reload. Skipped parts while a game runs." Foreground="{StaticResource TextMuted}" Margin="0,6,0,10"/>
-              <Button x:Name="DeepReclaim" Content="💜  Deep reclaim"/>
+              <Button x:Name="DeepReclaim" Content="  Deep reclaim"/>
             </StackPanel>
           </Border>
           <TextBlock Text="* needs YUMRAM to run as administrator" Style="{StaticResource Caption}" Margin="4,0,0,12"/>

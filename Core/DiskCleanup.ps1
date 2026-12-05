@@ -72,7 +72,9 @@ public static class YumDiskWalk {
                 } catch { r.Skipped++; }
             }
         }
-        if (delete) { dirs.Reverse(); foreach (var d in dirs) { try { if (d.Exists && d.GetFileSystemInfos().Length == 0) d.Delete(); } catch { } } }
+        // 5.27.4: an empty folder goes only if it was created before the cutoff too. A program that just made a
+        // working folder (still empty) must keep it - the old rule removed a folder made seconds earlier.
+        if (delete) { dirs.Reverse(); foreach (var d in dirs) { try { d.Refresh(); if (d.Exists && d.CreationTimeUtc <= cutoff && d.GetFileSystemInfos().Length == 0) d.Delete(); } catch { } } }
         return r;
     }
     public sealed class Entry { public string Name; public string Path; public long Bytes; public long Files; public bool IsFolder; public DateTime Modified; }

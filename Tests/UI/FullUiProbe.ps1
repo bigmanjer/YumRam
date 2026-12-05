@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Path $Out -Force | Out-Null
 $tmp=Join-Path $env:TEMP ('yum-full-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory $tmp|Out-Null
 Get-ChildItem $Root -Filter *.json | Copy-Item -Destination $tmp
 $script:Yum.ConfigDirectory=$tmp;$script:Yum.ConfigFile=(Join-Path $tmp 'config.json');$script:Yum.Config.LogFileName=(Join-Path $tmp 'probe.log')
-$script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false; $script:Yum.Config['ViewMode']='Detailed'   # 5.27.0: the probe checks every line; Simple view is tested on its own
+$script:Yum.Config.StartMonitoringAutomatically=$false; $script:Yum.Config['UpdateCheckEnabled']=$false; $script:Yum.Config['ViewMode']='Detailed'; $script:Yum.Config['DiskAutoClean']=$false   # 5.27.4: the probe never runs the real weekly clean   # 5.27.0: the probe checks every line; Simple view is tested on its own
 $script:R=New-Object System.Collections.Generic.List[string];$script:Fails=0;$script:WaitN=0;$script:WaitD=0;$script:WaitE=0;$script:WaitG=0;$script:WaitF=0;$script:WaitH=0;$script:WaitS=0;$script:WaitU=0;$script:WaitL=0;$script:WaitS2=0;$script:WaitT2=0;$script:WaitU2=0;$script:WaitB2=0;$script:WaitP2=0;$script:WaitD2=0;$script:WaitR2=0;$script:WaitUL=0;$script:WaitDS=0
 function Check([bool]$c,[string]$m){ if($c){$script:R.Add("PASS  $m")}else{$script:R.Add("FAIL  $m");$script:Fails++} }
 function Note([string]$m){ $script:R.Add("      $m") }
@@ -139,14 +139,7 @@ $script:Steps=@(
    $busy=($null -ne (Get-YumPageBusyInfo -Key 'Security')); $lbl=[string]$script:Yum.Ui.Security.Content.Children[1].Text
    if($busy){ Check ($lbl -match '•$' -and $script:Yum.Ui.SideScanPanel.Visibility -eq 'Visible' -and $script:Yum.Ui.SideScanText.Text -match 'Security') ("Still working out of sight: nav '{0}', sidebar '{1}'" -f $lbl,$script:Yum.Ui.SideScanText.Text); Shot 'p-busy-elsewhere' } else { Note 'Security finished before the check (fast PC) - dot not checked' } },
  { $t=(PW 'Security').Tag; if((Get-YumPageBusyInfo -Key 'Security') -and $script:WaitS++ -lt 60){ $script:I-- } },
- { Click (PW 'DiskCleanup').Tag.Ui.UsageExplorer }, { Check ($script:Yum.CurrentPage -eq 'DiskSpace') 'Disk cleanup: Every drive, Explorer-style opens Disk space' },
- { Go 'DiskSpace' }, { },
- { $st=(PW 'DiskSpace').Tag; if($null -eq $st -or (-not $st.Scan.Finished -and $script:WaitDS++ -lt 150)){ $script:I--; return }; Check ($script:Yum.CurrentPage -eq 'DiskSpace') 'Disk space page open'; Check (@($st.Ui.Drives.ItemsSource).Count -ge 1) ('Drives: {0}' -f ((@($st.Ui.Drives.ItemsSource) | % Title) -join ', ')); Check ($st.Scan.Finished -and [int64]$st.Scan.Root.Bytes -gt 1GB) ('Scan: {0}' -f $st.Ui.Status.Text); Check (@($st.Ui.Items.ItemsSource).Count -ge 3) ('List rows: {0}' -f @($st.Ui.Items.ItemsSource).Count); Check (@($st.Ui.Tree.Items).Count -eq 1 -and @($st.Ui.Tree.Items)[0].Items.Count -ge 3) 'Folder tree filled'; Shot 'p-diskspace' },
- { $st=(PW 'DiskSpace').Tag; $f=@($st.Ui.Items.ItemsSource | Where-Object IsFolder)[0]; Set-YumDiskSpaceFolder -State $st -Node $f.Node; Check ($st.Ui.Address.Text -eq $f.Path -and $st.Ui.Back.IsEnabled) ('Opened {0}' -f $st.Ui.Address.Text) },
- { $st=(PW 'DiskSpace').Tag; Shot 'p-diskspace-folder'; Click $st.Ui.Back; Check ($null -eq $st.Current.Parent) 'Back returns to the drive' },
- { $st=(PW 'DiskSpace').Tag; $st.Ui.Views.SelectedIndex=1 }, { $st=(PW 'DiskSpace').Tag; Check (@($st.Ui.TopFiles.ItemsSource).Count -ge 10) 'Biggest files listed'; Shot 'p-diskspace-files'; $st.Ui.Views.SelectedIndex=2 },
- { Shot 'p-diskspace-types'; (PW 'DiskSpace').Tag.Ui.Views.SelectedIndex=3 }, { Shot 'p-diskspace-age'; (PW 'DiskSpace').Tag.Ui.Views.SelectedIndex=0 },
- { Check ([bool](Test-YumDiskSpaceProtected -Path 'C:\Windows\System32')) 'Windows is protected'; Check (-not [bool](Test-YumDiskSpaceProtected -Path (Join-Path $env:TEMP 'x'))) 'Temp is not' },
+ { Check ([string](PW 'DiskCleanup').Tag.Ui.UsageExplorer.Content -match 'File Explorer') 'Disk cleanup: Open in File Explorer (5.27.4: the Disk space page was removed; File Explorer does that job)' },
  { Go 'Security' },
  { Update-YumPageBusyUi; $w=PW 'Security'; Check ([object]::ReferenceEquals($w,$script:SecWin) -and @($w.Tag.Checks).Count -ge 6 -and [bool]$w.Tag.ThreatDone) 'Back on Security: same page, results kept (work finished in the background)'; Check ($script:Yum.Ui.PageBusyBar.Visibility -eq 'Collapsed' -and $script:Yum.Ui.Security.Content.Children[1].Text -notmatch '•') 'Busy bar and dot gone when idle' },
  # 5.19.0 Updates page: programs (winget), drivers and firmware (Windows Update catalogue), BIOS, graphics driver.

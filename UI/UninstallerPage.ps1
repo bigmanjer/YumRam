@@ -225,7 +225,7 @@ function Start-YumUninstallRun {
     }
     $State.Current=@{Program=$p;Run=$r;Started=(Get-Date);Exited=$null}
     Set-YumUninstallBusy -State $State -Busy $true -Text ([string]$r.Reason)
-    $ui.PanelLabel.Text='UNINSTALLING'
+    $ui.PanelLabel.Text='Uninstalling'
     $ui.ExplainAdvice.Text=('Follow the steps in {0}''s uninstaller. YUMRAM waits until Windows no longer lists it, then looks for leftovers. If you cancel the uninstaller, nothing else happens.' -f $p.Name)
     $ui.Uninstall.Content='Stop waiting'; $ui.Uninstall.IsEnabled=$true
     $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromSeconds(1); $t.Tag=$State
@@ -255,7 +255,7 @@ function Start-YumUninstallRun {
         # Uninstallers often hand over to a copy of themselves and exit at once; keep watching for up to 10 minutes.
         if($null -ne $c.Exited -and ((Get-Date)-[datetime]$c.Exited).TotalMinutes -ge 10){
             $s.Stop(); $st.Current=$null; Set-YumUninstallBusy -State $st -Busy $false -Text ('{0} is still installed - its uninstaller was closed or cancelled. Nothing else was changed.' -f $p.Name)
-            $st.Ui.PanelLabel.Text='WHAT IS IT?'; Update-YumUninstallExplanation -State $st; return
+            $st.Ui.PanelLabel.Text='What is it?'; Update-YumUninstallExplanation -State $st; return
         }
         $secs=[int]((Get-Date)-[datetime]$c.Started).TotalSeconds
         $st.Ui.Details.Text=if($running){ 'Waiting for {0}''s uninstaller… ({1} s)' -f $p.Name,$secs }else{ 'The uninstaller window closed; waiting for Windows to confirm {0} is gone… ({1} s). If you cancelled it, press "Stop waiting".' -f $p.Name,$secs }
@@ -269,7 +269,7 @@ function Stop-YumUninstallWait {
     $p=$null; try{ $p=$State.Current.Program }catch{}
     $State.Current=$null
     Set-YumUninstallBusy -State $State -Busy $false -Text $(if($p){ '{0}: stopped waiting. If it is still installed, nothing else was changed.' -f $p.Name }else{''})
-    $State.Ui.PanelLabel.Text='WHAT IS IT?'
+    $State.Ui.PanelLabel.Text='What is it?'
     Start-YumUninstallLoad -State $State
 }
 
@@ -277,7 +277,7 @@ function Start-YumLeftoverSearch {
     param([hashtable]$State,$Program)
     $ui=$State.Ui
     Set-YumUninstallBusy -State $State -Busy $true -Text ('{0} was uninstalled. Looking for what it left behind…' -f $Program.Name)
-    $ui.PanelLabel.Text='UNINSTALLED'; $ui.ExplainTitle.Text=[string]$Program.Name; $ui.ExplainSub.Text='uninstalled'
+    $ui.PanelLabel.Text='Uninstalled'; $ui.ExplainTitle.Text=[string]$Program.Name; $ui.ExplainSub.Text='uninstalled'
     $ui.ExplainAdvice.Text='Looking for folders, shortcuts and registry entries it left behind…'; $ui.ExplainBody.Visibility='Collapsed'
     $ps=[powershell]::Create()
     [void]$ps.AddScript({ param([string]$Root,$P) . (Join-Path $Root 'Core\Uninstaller.ps1'); @(Find-YumProgramLeftovers -Program $P) }).AddArgument([string]$script:Yum.Root).AddArgument($Program)
@@ -297,7 +297,7 @@ function Start-YumOrphanSearch {
     if([bool]$State.Busy){ return }
     $ui=$State.Ui
     Set-YumUninstallBusy -State $State -Busy $true -Text 'Looking for what programs removed earlier left behind (about a minute)…'
-    $ui.PanelLabel.Text='LEFTOVERS'; $ui.ExplainTitle.Text='Leftovers of removed programs'; $ui.ExplainSub.Text=''
+    $ui.PanelLabel.Text='Leftovers'; $ui.ExplainTitle.Text='Leftovers of removed programs'; $ui.ExplainSub.Text=''
     $ui.ExplainAdvice.Text='Checking program folders, settings folders, shortcuts, scheduled tasks and start-with-Windows entries against everything still installed, running or registered…'; $ui.ExplainBody.Visibility='Collapsed'; $ui.LeftPanel.Visibility='Collapsed'
     $State.BusyProgress=[hashtable]::Synchronized(@{Total=0;Done=0;Current=''})
     $ps=[powershell]::Create()
@@ -332,7 +332,7 @@ function Show-YumLeftovers {
     $ui.LeftPanel.Visibility='Visible'
     $ui.OpenBackups.Visibility='Collapsed'
     if($Orphans){
-        $ui.PanelLabel.Text='LEFTOVERS'; $ui.ExplainTitle.Text='Leftovers of removed programs'
+        $ui.PanelLabel.Text='Leftovers'; $ui.ExplainTitle.Text='Leftovers of removed programs'
         if(@($Rows).Count -eq 0){
             $ui.LeftText.Text='Nothing found - programs removed earlier cleaned up after themselves.'
             $ui.Leftovers.ItemsSource=$null; $ui.Leftovers.Visibility='Collapsed'; $ui.RemoveLeftovers.Visibility='Collapsed'; $ui.SkipLeftovers.Content='OK'
@@ -439,7 +439,7 @@ function Show-YumUninstaller {
             try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ foreach($r in @($s.Tag.Leftovers)){ if([string]$r.Path -eq [string]$cb.Tag){ $r.Ticked=[bool]$cb.IsChecked } } } }catch{} })
         $ui.FindOrphans.Add_Click({param($s,$e) try{ Start-YumOrphanSearch -State $s.Tag }catch{ Write-YumLogException -Context 'Leftover scan failed' -Exception $_.Exception } })
         $ui.RemoveLeftovers.Add_Click({param($s,$e) try{ Start-YumLeftoverRemoval -State $s.Tag }catch{ Write-YumLogException -Context 'Leftover removal failed' -Exception $_.Exception } })
-        $ui.SkipLeftovers.Add_Click({param($s,$e) $st=$s.Tag; $st.Ui.LeftPanel.Visibility='Collapsed'; $st.Leftovers=@(); $st.Ui.PanelLabel.Text='WHAT IS IT?'; Update-YumUninstallExplanation -State $st })
+        $ui.SkipLeftovers.Add_Click({param($s,$e) $st=$s.Tag; $st.Ui.LeftPanel.Visibility='Collapsed'; $st.Leftovers=@(); $st.Ui.PanelLabel.Text='What is it?'; Update-YumUninstallExplanation -State $st })
         $ui.OpenBackups.Add_Click({param($s,$e) try{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f (Get-YumUninstallBackupDirectory)) }catch{} })
         $ui.Close.Add_Click({param($s,$e) $s.Tag.Window.Close() })
         Start-YumUninstallLoad -State $state

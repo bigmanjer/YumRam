@@ -21,22 +21,20 @@
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
         <Button x:Name="ViewMode" Content="Detailed view" Style="{StaticResource GhostButton}" Margin="0,0,10,0" VerticalAlignment="Center" ToolTip="Simple view: only what needs you, in plain words. Detailed view: every check with all the numbers. Applies to Health check and Security."/>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Run every check and the threat check again."/>
+        <Button x:Name="Reload" Content="  Check again" Style="{StaticResource ScanButton}" ToolTip="Run every check and the threat check again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Security" Style="{StaticResource AppTitle}"/>
-        <TextBlock Style="{StaticResource Caption}" MaxWidth="820" HorizontalAlignment="Left"
-                   Text="Is this PC protected? YUMRAM scans for viruses with ClamAV (open source), reads the protection you have - any antivirus, any VPN - and looks where malware likes to hide. Program and driver updates are on the Updates page."/>
-        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Fix this" Foreground="{StaticResource Danger}" FontWeight="SemiBold"/><Run Text=" a real gap  •  "/><Run Text="Worth a look" Foreground="{StaticResource Warning}" FontWeight="SemiBold"/><Run Text=" safer if you change it  •  "/><Run Text="Good" Foreground="{StaticResource Success}" FontWeight="SemiBold"/><Run Text="  •  "/><Run Text="Info" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" your call"/></TextBlock>
+        <TextBlock Style="{StaticResource Caption}" MaxWidth="820" HorizontalAlignment="Left" ToolTip="Is this PC protected? YUMRAM scans for viruses with ClamAV (open source), reads the protection you have - any antivirus, any VPN - and looks where malware likes to hide. Program and driver updates are on the Updates page.&#10;&#10;Fix this a real gap&#10;Worth a look safer if you change it&#10;Good&#10;Info your call" ToolTipService.ShowDuration="60000"><Run Text="Is this PC protected? Antivirus, threats, network and privacy."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="PROTECTION" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumState" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="TO FIX OR LOOK AT" Style="{StaticResource StatLabel}" Foreground="{StaticResource Warning}"/><TextBlock x:Name="SumFix" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="THREAT CHECK" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumThreat" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="VIRUS SCAN (CLAMAV)" Style="{StaticResource StatLabel}" Foreground="{StaticResource Info}"/><TextBlock x:Name="SumClam" Text="--" Style="{StaticResource StatValue}" FontSize="22" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Protection" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumState" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="To fix or look at" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumFix" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Threat check" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumThreat" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Virus scan (ClamAV)" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumClam" Text="--" Style="{StaticResource StatValue}" FontSize="22" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
     </UniformGrid>
 
     <!-- 5.19.0: ClamAV, the open-source virus scanner, run by YUMRAM -->
@@ -111,10 +109,10 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="WHAT IS IT?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="What is it?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a line" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainText" Style="{StaticResource Answer}" Margin="0,10,0,0" Text="Pick a line to read what it means and what to do about it."/>
-            <TextBlock x:Name="ExplainAdviceLabel" Text="WHAT SHOULD I DO?" Style="{StaticResource Question}" Visibility="Collapsed"/>
+            <TextBlock x:Name="ExplainAdviceLabel" Text="What should I do?" Style="{StaticResource Question}" Visibility="Collapsed"/>
             <TextBlock x:Name="ExplainAdvice" Style="{StaticResource Answer}"/>
             <Button x:Name="Act" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Visibility="Collapsed"/>
             <Button x:Name="Act2" Margin="0,8,0,0" Visibility="Collapsed"/>

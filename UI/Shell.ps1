@@ -16,7 +16,7 @@ if(-not (Get-Command Add-YumCompiledType -ErrorAction SilentlyContinue)){ . (Joi
 #    (WinUI NavigationCacheMode=Required). 5.18.2: every tool page with background work is persistent - user
 #    report: "when you click off a page in the middle of a task the screen resets".
 # Leaving a blocking page calls the tool window's Close(), so its Closed handlers (timers etc.) still run.
-$script:YumPersistentPages=@('Health','Intelligence','DiskCleanup','DiskSpace','Security','Updates','Uninstaller','Startup','WindowsBloat')
+$script:YumPersistentPages=@('Health','Intelligence','DiskCleanup','Security','Updates','Uninstaller','Startup','WindowsBloat')
 
 function Test-YumShellAvailable {
     try{ return ($null -ne $script:Yum.Ui -and $script:Yum.Ui.Contains('PageHost') -and $null -ne $script:Yum.Ui['PageHost'] -and $null -ne $script:Yum.Window -and $script:Yum.Window.IsLoaded) }catch{ return $false }
@@ -25,14 +25,14 @@ function Test-YumShellAvailable {
 function Get-YumPageTitle {
     param([string]$Key)
     switch($Key){
-        'Overview'{'Overview'};'Health'{'Health check'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'DiskSpace'{'Disk space'};'Uninstaller'{'Uninstall programs'};'Security'{'Security'};'Updates'{'Updates'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
+        'Overview'{'Overview'};'Health'{'Health check'};'Processes'{"What's running"};'ReclaimCenter'{'Reclaim Center'};'Startup'{'Startup apps'};'WindowsBloat'{'Windows bloat'};'DiskCleanup'{'Disk cleanup'};'Uninstaller'{'Uninstall programs'};'Security'{'Security'};'Updates'{'Updates'};'Intelligence'{'Intelligence'};'Settings'{'Settings'};'About'{'About'}
         default{$Key}
     }
 }
 
 function Update-YumNavSelection {
     param([string]$Key)
-    foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','DiskSpace','Uninstaller','Security','Updates','Intelligence','Settings','About')){
+    foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
         try{
             $b=$script:Yum.Ui[$k]; if($null -eq $b){continue}
             $pageKey=if($k -eq 'NavOverview'){'Overview'}else{$k}
@@ -186,7 +186,6 @@ function Invoke-YumPageFunction {
         'Startup'{Show-YumStartupApps}
         'WindowsBloat'{Show-YumWindowsBloat}
         'DiskCleanup'{Show-YumDiskCleanup}
-        'DiskSpace'{Show-YumDiskSpace}
         'Uninstaller'{Show-YumUninstaller}
         'Security'{Show-YumSecurity}
         'Updates'{Show-YumUpdates}
@@ -250,7 +249,7 @@ function Set-YumSidebarCompact {
         $script:Yum.SidebarCompact=$Compact
         $ui.Sidebar.Width=if($Compact){68}else{220}
         $vis=if($Compact){[System.Windows.Visibility]::Collapsed}else{[System.Windows.Visibility]::Visible}
-        foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','DiskSpace','Uninstaller','Security','Updates','Intelligence','Settings','About')){
+        foreach($k in @('NavOverview','Health','Processes','ReclaimCenter','Startup','WindowsBloat','DiskCleanup','Uninstaller','Security','Updates','Intelligence','Settings','About')){
             $b=$ui[$k]; if($null -eq $b){continue}
             try{ $b.Content.Children[1].Visibility=$vis }catch{}
             $b.HorizontalContentAlignment=if($Compact){[System.Windows.HorizontalAlignment]::Center}else{[System.Windows.HorizontalAlignment]::Left}
@@ -277,7 +276,7 @@ function Update-YumSideScanUi {
             if($null -eq $o){ if($ui.SideScanPanel.Visibility -ne 'Collapsed'){$ui.SideScanPanel.Visibility='Collapsed'}; return }
             $script:Yum.SideTaskKey=[string]$o.Key
             $ui.SideScanPanel.Visibility='Visible'
-            $ui.SideScanText.Text=('⏳ {0}: {1}' -f $o.Title,$(if([string]$o.Text){[string]$o.Text}else{'working…'}))
+            $ui.SideScanText.Text=(' {0}: {1}' -f $o.Title,$(if([string]$o.Text){[string]$o.Text}else{'working…'}))
             $ui.SideScanText.ToolTip=[string]$o.Text
             if($o.Percent -ge 0){ $ui.SideScanBar.IsIndeterminate=$false; $ui.SideScanBar.Value=$o.Percent }else{ $ui.SideScanBar.IsIndeterminate=$true }
             return
@@ -286,12 +285,12 @@ function Update-YumSideScanUi {
         if(((Get-Date)-[datetime]$script:Yum['LastSideScanRead']).TotalSeconds -lt 1){return}
         $script:Yum['LastSideScanRead']=Get-Date
         $ui.SideScanPanel.Visibility='Visible'
-        if($scanning -and -not $research){ $ui.SideScanText.Text='🔍 Scanning this PC…'; $ui.SideScanBar.IsIndeterminate=$true; return }
+        if($scanning -and -not $research){ $ui.SideScanText.Text=' Scanning this PC…'; $ui.SideScanBar.IsIndeterminate=$true; return }
         $s=$null;try{ $s=Get-Content -LiteralPath (Get-YumResearchStatusPath) -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop }catch{}
         if($null -ne $s -and [int]$s.Total -gt 0){
-            $ui.SideScanText.Text=('🔍 Researching {0}/{1}: {2}' -f [int]$s.Index,[int]$s.Total,[string]$s.Name)
+            $ui.SideScanText.Text=(' Researching {0}/{1}: {2}' -f [int]$s.Index,[int]$s.Total,[string]$s.Name)
             $ui.SideScanBar.IsIndeterminate=$false; $ui.SideScanBar.Value=[math]::Min(100,[math]::Max(0,100.0*[int]$s.Index/[int]$s.Total))
-        } else { $ui.SideScanText.Text='🔍 Researching…'; $ui.SideScanBar.IsIndeterminate=$true }
+        } else { $ui.SideScanText.Text=' Researching…'; $ui.SideScanBar.IsIndeterminate=$true }
     }catch{}
 }
 function Update-YumSidebarStatus {
@@ -319,7 +318,6 @@ function Initialize-YumShell {
     $ui.Startup.Add_Click({Open-YumPage -Key 'Startup'})
     try{ $ui.WindowsBloat.Add_Click({Open-YumPage -Key 'WindowsBloat'}) }catch{}
     try{ $ui.DiskCleanup.Add_Click({Open-YumPage -Key 'DiskCleanup'}) }catch{}
-    try{ $ui.DiskSpace.Add_Click({Open-YumPage -Key 'DiskSpace'}) }catch{}
     try{ $ui.Uninstaller.Add_Click({Open-YumPage -Key 'Uninstaller'}) }catch{}
     try{ $ui.Security.Add_Click({Open-YumPage -Key 'Security'}) }catch{}
     try{ $ui.Updates.Add_Click({Open-YumPage -Key 'Updates'}) }catch{}
@@ -443,7 +441,7 @@ function Register-YumGlobalHotkey {
             try{
                 if(Request-YumMemoryReclaim -Mode Quick){
                     $script:Yum.TrayReclaimPending=$true
-                    Set-YumFooter ('💜 Freeing RAM (hotkey {0})…' -f [string]$script:Yum.HotkeyText)
+                    Set-YumFooter (' Freeing RAM (hotkey {0})…' -f [string]$script:Yum.HotkeyText)
                     try{ if($null -ne $script:Yum.Ui.ReclaimStatus){$script:Yum.Ui.ReclaimStatus.Text='Freeing RAM… results appear in a few seconds.'} }catch{}
                     if(-not $script:Yum.Window.IsVisible){ Show-YumTrayNotice -Title 'YUMRAM' -Text 'Freeing RAM…' }
                 }
@@ -454,7 +452,7 @@ function Register-YumGlobalHotkey {
         $script:Yum.HotkeyStatus=if($spec.Text -ne $wanted){'{0} frees RAM from anywhere ({1} is taken by another program)' -f $spec.Text,$wanted}else{'{0} frees RAM from anywhere' -f $spec.Text}
         Write-YumLog ('Global hotkey registered: {0} = Free RAM now.' -f $spec.Text)
     }catch{ $script:Yum.HotkeyStatus='Unavailable'; Write-YumLogException -Context 'Global hotkey registration failed' -Exception $_.Exception }
-    finally{ try{ if($null -ne $script:Yum.Ui -and $null -ne $script:Yum.Ui['HotkeyHint']){ $script:Yum.Ui.HotkeyHint.Text=if($null -ne $script:Yum.Hotkey -and [bool]$script:Yum.Hotkey.Registered){'⌨ '+[string]$script:Yum.HotkeyStatus}else{''} } }catch{} }
+    finally{ try{ if($null -ne $script:Yum.Ui -and $null -ne $script:Yum.Ui['HotkeyHint']){ $script:Yum.Ui.HotkeyHint.Text=if($null -ne $script:Yum.Hotkey -and [bool]$script:Yum.Hotkey.Registered){' '+[string]$script:Yum.HotkeyStatus}else{''} } }catch{} }
 }
 
 # ---------------------------------------------------------------- freed-RAM statistics (IObit / Wise parity)

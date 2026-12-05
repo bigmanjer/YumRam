@@ -25,7 +25,7 @@ if($memory -notmatch 'if\(\$r\.Success\)\{\$used\+\+[;}]'){throw 'Failed process
 # later), as retained working-set reduction, instead of an instant system Available delta (~0).
 if($memory -notmatch 'ReclaimSettleMilliseconds' -or $memory -notmatch '\$retainedBytes='){throw 'Per-process settled reclaim verification missing.'}
 # 5.11: sentence case like the rest of the app ("Free RAM now", "Deep reclaim").
-foreach($label in @('💜  Free RAM now','💜  Deep reclaim')){if($xaml -notmatch [regex]::Escape($label)){throw "Missing requested label: $label"}}
+foreach($label in @(([string][char]0xEB52+'  Free RAM now'),([string][char]0xEB52+'  Deep reclaim'))){if($xaml -notmatch [regex]::Escape($label)){throw "Missing requested label: $label"}}
 if($xaml -notmatch 'No preview scan'){throw 'RAM Reclaim Center does not document preview removal.'}
 if($xaml -match 'x:Name="Refresh"'){throw 'Refresh control regressed.'}
 Write-Host 'ReclaimExpertAuditRegressionTest PASSED.'

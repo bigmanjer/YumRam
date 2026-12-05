@@ -117,11 +117,11 @@ function Show-YumListManager {
         $isGames = $List -eq "KnownGames"
 
         if ($isGames) {
-            $title = "🎮 Manage Games"
+            $title = " Manage Games"
             $description = "Add executable process names that YUMRAM should recognize as games."
         }
         else {
-            $title = "🛡 Manage Protected Processes"
+            $title = " Manage Protected Processes"
             $description = "Protected processes are excluded from reclaim candidates."
         }
 
@@ -297,7 +297,7 @@ function Start-YumSystemScanAsync {
     $State.Busy=$true
     $State.Summary.Text='Scanning processes, services, apps, and startup activity…'
     $State.Details.Text='Working…'
-    Set-YumFooter '🔎 Building live system inventory in the background…'
+    Set-YumFooter ' Building live system inventory in the background…'
     $root=$script:Yum.Root;$config=$script:Yum.Config;$max=[int]$config.ScannerMaxItems;$fg=0;$gamePid=0
     try{$fg=[int](Get-YumForegroundProcessId)}catch{}
     try{$snap=Get-YumSnapshotCopy;if($snap -and $snap.Game.Detected){$gamePid=[int]$snap.Game.ProcessId}}catch{}
@@ -334,12 +334,12 @@ function Start-YumSystemScanAsync {
                         $message=[string]$status.Message
                         if($stage -and $stage -ne 'Complete'){
                             $ctx.State.Summary.Text=('Research {0}/{1}: {2} — {3}' -f $index,$total,$name,$stage)
-                            Set-YumFooter ('🧠 {0}: {1}' -f $stage,$name)
+                            Set-YumFooter (' {0}: {1}' -f $stage,$name)
                         }
                     }
                 } catch {}
                 if(((Get-Date)-$ctx.Started).TotalSeconds -ge [double]$ctx.TimeoutSeconds){
-                    $sender.Stop();try{$ctx.Worker.Stop()}catch{};try{$ctx.Worker.Dispose()}catch{};$ctx.State.Busy=$false;$ctx.State.Summary.Text='System inventory timed out after 90 seconds. No partial results were applied.';Set-YumFooter '⚠ System inventory timed out.';Write-YumLog 'System inventory timed out after 90 seconds.'
+                    $sender.Stop();try{$ctx.Worker.Stop()}catch{};try{$ctx.Worker.Dispose()}catch{};$ctx.State.Busy=$false;$ctx.State.Summary.Text='System inventory timed out after 90 seconds. No partial results were applied.';Set-YumFooter ' System inventory timed out.';Write-YumLog 'System inventory timed out after 90 seconds.'
                 }
                 return
             }
@@ -353,7 +353,7 @@ function Start-YumSystemScanAsync {
                 }
                 $ctx.State.Scan=$result
                 Update-YumSystemScanList -State $ctx.State
-                if([string]$result.Status -eq 'Failed'){$ctx.State.Summary.Text='System inventory failed — check YUMRAM.log.';Set-YumFooter '⚠ System inventory failed.'}else{Set-YumFooter 'System inventory complete 💜'}
+                if([string]$result.Status -eq 'Failed'){$ctx.State.Summary.Text='System inventory failed — check YUMRAM.log.';Set-YumFooter ' System inventory failed.'}else{Set-YumFooter 'System inventory complete '}
             }catch{Write-YumLogException -Context 'System inventory worker failed' -Exception $_.Exception;$ctx.State.Summary.Text='System inventory failed — check YUMRAM.log.'}finally{$ctx.State.Busy=$false;try{$ctx.Worker.Dispose()}catch{}}
         })
         $poll.Start()
@@ -709,7 +709,7 @@ function Show-YumTopProcesses {
         $ui.Pause.Add_Click({param($s,$e)
             $st=$s.Tag;$st.Paused=-not $st.Paused
             $s.Content=if($st.Paused){'Resume'}else{'Pause'}
-            $st.Ui.LiveText.Text=if($st.Paused){'❚❚ PAUSED'}else{'● LIVE'}
+            $st.Ui.LiveText.Text=if($st.Paused){' PAUSED'}else{'● LIVE'}
             if(-not $st.Paused){try{Update-YumProcessRows -State $st}catch{}}
         })
         $ui.OpenLocation.Add_Click({param($s,$e)try{$row=$s.Tag.Ui.Items.SelectedItem;if($null -ne $row -and -not [string]::IsNullOrWhiteSpace($row.Path) -and (Test-Path -LiteralPath $row.Path)){Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"{0}"' -f $row.Path)}}catch{Write-YumLogException -Context 'Open file location failed' -Exception $_.Exception}})
@@ -893,7 +893,7 @@ function Show-YumAbout {
         # 5.21.1: donation button - only shown when a donation link is set (Config DonateUrl), only known donation sites.
         # 5.27.0 (business side: first donations matter): the current goal, worded in config (DonateGoalText), and the
         # switch for the occasional support note.
-        try{ $g=$window.FindName('DonateGoal'); $gt=Get-YumDonateGoalText; if($g -and $gt -and (Get-YumDonateUrl)){ $g.Text=('♥ '+$gt); $g.Visibility='Visible' } }catch{}
+        try{ $g=$window.FindName('DonateGoal'); $gt=Get-YumDonateGoalText; if($g -and $gt -and (Get-YumDonateUrl)){ $g.Text=(' '+$gt); $g.Visibility='Visible' } }catch{}
         try{ $sn=$window.FindName('SupportNotes'); if($sn){ if(-not (Get-YumDonateUrl)){ $sn.Visibility='Collapsed' }; $sn.IsChecked=($script:Yum.Config['SupportNotes'] -ne $false); $sn.Add_Click({param($s,$e) try{ Update-YumConfigValue -Name SupportNotes -Value ([bool]$s.IsChecked) }catch{} }) } }catch{}
         try{ $dn=$window.FindName('Donate'); $du=Get-YumDonateUrl; if($null -ne $dn -and $du){ $dn.Visibility='Visible'; $dn.Tag=$du; $dn.ToolTip=('YUMRAM is free. If it helps you, you can support it: {0}' -f $du); $dn.Add_Click({param($s,$e) try{ Start-Process ([string]$s.Tag) }catch{} }) } }catch{}
         try{
@@ -1191,7 +1191,7 @@ function Show-YumOrganizationMenuForItem {
                 $t.Item|Add-Member -NotePropertyName ManualOrganizationUpdated -NotePropertyValue $org.Updated -Force
                 if($t.Mode -eq 'SystemScan'){try{Update-YumSystemScanList -State $t.State}catch{}}elseif($t.Mode -eq 'Intelligence'){try{Update-YumIntelligenceList -State $t.State}catch{}}else{try{if($null -ne $t.State.ListView){$t.State.ListView.Items.Refresh()}}catch{}}
                 if($null -ne $t.State.Details){$t.State.Details.Text=("MANUAL ORGANIZATION SAVED`nName: {0}`nCategory: {1}`nPlacement: {2}`nAction Lane: {3}" -f $t.Item.Name,$org.Category,$org.Placement,$org.ActionLane)}
-                Set-YumFooter ('📁 Organized: {0} → {1}' -f $t.Item.Name,$org.Category)
+                Set-YumFooter (' Organized: {0} → {1}' -f $t.Item.Name,$org.Category)
             } catch {Write-YumLogException -Context 'Manual organization failed' -Exception $_.Exception}
         })
         [void]$menu.Items.Add($mi)
@@ -1234,7 +1234,7 @@ function Show-YumOrganizationMenuForItem {
                 try{Update-YumIntelligenceList -State $t.State}catch{}
             }else{try{if($null -ne $t.State.ListView){$t.State.ListView.Items.Refresh()}}catch{}}
             if($null -ne $t.State.Details){$t.State.Details.Text='Manual organization cleared. The item is now eligible for the next user-initiated Run Research.'}
-            Set-YumFooter ('↩ Organization restored: {0} • Run Research to investigate it.' -f $t.Item.Name)
+            Set-YumFooter (' Organization restored: {0} • Run Research to investigate it.' -f $t.Item.Name)
         } catch {Write-YumLogException -Context 'Manual organization clear failed' -Exception $_.Exception}
     })
     [void]$menu.Items.Add((New-Object System.Windows.Controls.Separator))
@@ -1309,7 +1309,7 @@ function Get-YumIntelligenceMergedRecords {
         if($null -eq $record){continue}
         try{
             if(-not [bool]$record.Live){
-                $record.StateText='SAVED'
+                $record.StateText='Saved'
                 if([string]::IsNullOrWhiteSpace([string]$record.Reason)){$record.Reason='Saved classification; not present in current live scan.'}
                 $record.Memory='—';$record.CPU='—';$record.PID='—'
             } else { $record.StateText='LIVE' }
@@ -1334,12 +1334,12 @@ function Refresh-YumIntelligenceView {
         Update-YumIntelligenceList -State $State
         if($null -ne $State.DatabaseStatus){$State.DatabaseStatus.Text=('Local profile loaded • {0:N0} saved records • {1:N0} visible' -f [int]$script:Yum.IntelligenceDb.Count,$merged.Count)}
         if($null -ne $State.Summary){$State.Summary.Text=('View refreshed • {0} total records available. No scan was started.' -f $merged.Count)}
-        Set-YumFooter ('🧠 Intelligence view refreshed • {0} records loaded.' -f $merged.Count)
+        Set-YumFooter (' Intelligence view refreshed • {0} records loaded.' -f $merged.Count)
         return $true
     } catch {
         Write-YumLogException -Context 'Intelligence view refresh failed' -Exception $_.Exception
         if($null -ne $State.Summary){$State.Summary.Text='Saved Intelligence could not be loaded. Check YUMRAM.log.'}
-        Set-YumFooter '⚠ Intelligence view refresh failed.'
+        Set-YumFooter ' Intelligence view refresh failed.'
         return $false
     }
 }
@@ -1450,7 +1450,7 @@ function Show-YumIntelligence {
                 if($null -eq $saved){continue}
                 try{
                     [void](Ensure-YumIntelligenceRecordSchema -Record $saved)
-                    $saved.Live=$false;$saved.StateText='SAVED';$saved.Memory='—';$saved.CPU='—';$saved.PID='—'
+                    $saved.Live=$false;$saved.StateText='Saved';$saved.Memory='—';$saved.CPU='—';$saved.PID='—'
                     if([string]::IsNullOrWhiteSpace([string]$saved.Reason)){$saved.Reason='Saved classification; not present in current live scan.'}
                     [void]$tmp.Add($saved)
                 }catch{Write-YumLogException -Context ('Saved Intelligence record skipped during initial load: {0}' -f [string]$saved.Name) -Exception $_.Exception}
@@ -1476,7 +1476,7 @@ function Show-YumIntelligence {
                 if($ctx.Busy -or $ctx.ResearchBusy){return}
                 $ctx.ForceFreshResearch=$false
                 $ctx.Summary.Text='Running Intelligence Scan. Unknown items will be researched automatically as part of this scan.'
-                try{$ctx.ActivityStatus.Text='SCANNING SYSTEM';$ctx.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content='⏳ Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
+                try{$ctx.ActivityStatus.Text='Scanning system';$ctx.ActivityDetail.Text='Collecting processes, services, apps, startup entries, and identity evidence…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content=' Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
                 Start-YumIntelligenceScanAsync -State $ctx
             } catch { Write-YumLogException -Context 'Manual Intelligence Scan failed' -Exception $_.Exception; $s.Tag.Summary.Text='Intelligence Scan could not start. Check YUMRAM.log.'; $s.Tag.Busy=$false }
         })
@@ -1488,7 +1488,7 @@ function Show-YumIntelligence {
             if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
             $ctx.ForceFreshResearch=$true; $ctx.RecheckAll=$true
             $ctx.Summary.Text='Re-checking everything from scratch - scanning, then researching every item again.'
-            try{$ctx.ActivityStatus.Text='SCANNING SYSTEM';$ctx.ActivityDetail.Text='Collecting processes, services, apps and startup entries…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content='⏳ Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
+            try{$ctx.ActivityStatus.Text='Scanning system';$ctx.ActivityDetail.Text='Collecting processes, services, apps and startup entries…';$ctx.ActivityProgress.IsIndeterminate=$true;$ctx.ActivityProgress.Value=0;$ctx.Refresh.Content=' Scanning…';$ctx.RunResearch.IsEnabled=$false}catch{}
             Start-YumIntelligenceScanAsync -State $ctx
         }catch{ Write-YumLogException -Context 'Intelligence re-check all failed' -Exception $_.Exception; $s.Tag.Busy=$false; $s.Tag.RecheckAll=$false }})
 
@@ -1514,8 +1514,8 @@ function Show-YumIntelligence {
                 if($null -ne $s.SelectedItem -and $null -ne $ctx){
                     $r=$s.SelectedItem
                     try{[void](Ensure-YumIntelligenceRecordSchema -Record $r)}catch{Write-YumLogException -Context 'Intelligence selection schema normalization failed' -Exception $_.Exception}
-$stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LIVE'}else{'SAVED'}};$manual=if($null -ne $r.PSObject.Properties['ManualOverride'] -and [bool]$r.ManualOverride){'YES'}else{'NO'};$sources=if($null -ne $r.PSObject.Properties['ResearchSources']){(@($r.ResearchSources) -join ', ')}else{''};$links=if($null -ne $r.PSObject.Properties['ResearchLinks']){(@($r.ResearchLinks) -join '
-')}else{''};$identityState=[string]$r.IdentityState;if([string]::IsNullOrWhiteSpace($identityState)){$identityState='Not recorded'};$identityConfidence=if($null -ne $r.PSObject.Properties['IdentityConfidence']){[int]$r.IdentityConfidence}else{[int]$r.Confidence};$unknownReason=[string]$r.UnknownReason;if([string]::IsNullOrWhiteSpace($unknownReason)){$unknownReason=[string]$r.ResearchReason};$hash='';try{if($null -ne $r.PSObject.Properties['FileHash']){$hash=[string]$r.FileHash}}catch{};if([string]::IsNullOrWhiteSpace($hash)){$hash='Not calculated yet'};$signature='Unknown';try{if($null -ne $r.PSObject.Properties['Signature']){$signature=[string]$r.Signature};if([string]::IsNullOrWhiteSpace($signature) -and $null -ne $r.PSObject.Properties['SignerThumbprint']){$signature=[string]$r.SignerThumbprint}}catch{};if([string]::IsNullOrWhiteSpace($signature)){$signature='Unknown'};$ctx.Details.Text=("State: {0}`nName: {1}`nCategory: {2}`nRisk: {3}`nPlacement: {4}`nPublisher: {5}`nIdentity: {6} ({7}% confidence)`nSignature: {8}`nSHA-256: {9}`nManual override: {10}`nEvidence: {11}`nWhy Unknown: {12}`nSources: {13}" -f $stateLabel,$r.Name,$r.Category,$r.Risk,$r.Placement,$r.Publisher,$identityState,$identityConfidence,$signature,$hash,$manual,$r.Reason,$unknownReason,$sources);if($null -ne $ctx.SelectedResearch){$liveStage=if($null -ne $r.PSObject.Properties['ResearchProgressStage']){[string]$r.ResearchProgressStage}else{''};$liveMessage=if($null -ne $r.PSObject.Properties['ResearchProgressMessage']){[string]$r.ResearchProgressMessage}else{''};$liveLine=if(-not [string]::IsNullOrWhiteSpace($liveStage)){("`nLive progress: {0} — {1}" -f $liveStage,$liveMessage)}else{''};$ctx.SelectedResearch.Text=("Research: {0}`nConfidence: {1}%`nComplete: {2}`nPerformed: {3}`nExhausted: {4}`nError: {5}{6}" -f [string]$r.ResearchStatus,[string]$r.ResearchConfidence,[bool]$r.ResearchComplete,[bool]$r.ResearchPerformed,[bool]$r.ResearchExhausted,[string]$r.ResearchErrorState,$liveLine)};if($null -ne $ctx.SelectedAction){$ctx.SelectedAction.Text=$(if([string]::IsNullOrWhiteSpace([string]$r.Recommendation) -or [string]$r.Recommendation -eq [string]$r.ActionLane){[string]$r.ActionLane}else{("{0}`n{1}" -f [string]$r.ActionLane,[string]$r.Recommendation)})}};try{if($null -ne $ctx.ManualOrganizationStatus){$ctx.ManualOrganizationStatus.Text=if([bool]$r.ManualOverride){('MANUAL OVERRIDE SAVED • ' + [string]$r.Category)}else{'No manual override selected.'}}}catch{}
+$stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LIVE'}else{'Saved'}};$manual=if($null -ne $r.PSObject.Properties['ManualOverride'] -and [bool]$r.ManualOverride){'YES'}else{'NO'};$sources=if($null -ne $r.PSObject.Properties['ResearchSources']){(@($r.ResearchSources) -join ', ')}else{''};$links=if($null -ne $r.PSObject.Properties['ResearchLinks']){(@($r.ResearchLinks) -join '
+')}else{''};$identityState=[string]$r.IdentityState;if([string]::IsNullOrWhiteSpace($identityState)){$identityState='Not recorded'};$identityConfidence=if($null -ne $r.PSObject.Properties['IdentityConfidence']){[int]$r.IdentityConfidence}else{[int]$r.Confidence};$unknownReason=[string]$r.UnknownReason;if([string]::IsNullOrWhiteSpace($unknownReason)){$unknownReason=[string]$r.ResearchReason};$hash='';try{if($null -ne $r.PSObject.Properties['FileHash']){$hash=[string]$r.FileHash}}catch{};if([string]::IsNullOrWhiteSpace($hash)){$hash='Not calculated yet'};$signature='Unknown';try{if($null -ne $r.PSObject.Properties['Signature']){$signature=[string]$r.Signature};if([string]::IsNullOrWhiteSpace($signature) -and $null -ne $r.PSObject.Properties['SignerThumbprint']){$signature=[string]$r.SignerThumbprint}}catch{};if([string]::IsNullOrWhiteSpace($signature)){$signature='Unknown'};$ctx.Details.Text=("State: {0}`nName: {1}`nCategory: {2}`nRisk: {3}`nPlacement: {4}`nPublisher: {5}`nIdentity: {6} ({7}% confidence)`nSignature: {8}`nSHA-256: {9}`nManual override: {10}`nEvidence: {11}`nWhy Unknown: {12}`nSources: {13}" -f $stateLabel,$r.Name,$r.Category,$r.Risk,$r.Placement,$r.Publisher,$identityState,$identityConfidence,$signature,$hash,$manual,$r.Reason,$unknownReason,$sources);if($null -ne $ctx.SelectedResearch){$liveStage=if($null -ne $r.PSObject.Properties['ResearchProgressStage']){[string]$r.ResearchProgressStage}else{''};$liveMessage=if($null -ne $r.PSObject.Properties['ResearchProgressMessage']){[string]$r.ResearchProgressMessage}else{''};$liveLine=if(-not [string]::IsNullOrWhiteSpace($liveStage)){("`nLive progress: {0} — {1}" -f $liveStage,$liveMessage)}else{''};$ctx.SelectedResearch.Text=("Research: {0}`nConfidence: {1}%`nComplete: {2}`nPerformed: {3}`nExhausted: {4}`nError: {5}{6}" -f [string]$r.ResearchStatus,[string]$r.ResearchConfidence,[bool]$r.ResearchComplete,[bool]$r.ResearchPerformed,[bool]$r.ResearchExhausted,[string]$r.ResearchErrorState,$liveLine)};if($null -ne $ctx.SelectedAction){$ctx.SelectedAction.Text=$(if([string]::IsNullOrWhiteSpace([string]$r.Recommendation) -or [string]$r.Recommendation -eq [string]$r.ActionLane){[string]$r.ActionLane}else{("{0}`n{1}" -f [string]$r.ActionLane,[string]$r.Recommendation)})}};try{if($null -ne $ctx.ManualOrganizationStatus){$ctx.ManualOrganizationStatus.Text=if([bool]$r.ManualOverride){('Manual override saved • ' + [string]$r.Category)}else{'No manual override selected.'}}}catch{}
             } catch { Write-YumLogException -Context 'Intelligence selection update failed' -Exception $_.Exception }
         })
 
@@ -1544,7 +1544,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
             }
             [void](Refresh-YumIntelligenceView -State $ctx)
             $ctx.ManualOrganizationStatus.Text=('SAVED • {0} → {1}' -f [string]$item.Name,$cat)
-            Set-YumFooter ('📁 Manual organization saved • {0} → {1}' -f [string]$item.Name,$cat)
+            Set-YumFooter (' Manual organization saved • {0} → {1}' -f [string]$item.Name,$cat)
         }catch{Write-YumLogException -Context 'Manual Intelligence organization apply failed' -Exception $_.Exception;try{$s.Tag.ManualOrganizationStatus.Text='Save failed — no changes were committed. Check YUMRAM.log.'}catch{}}})
 
         $state.ClearOrganization.Add_Click({param($s,$e)try{
@@ -1556,7 +1556,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
             if(-not (Save-YumManualOrganizations -Organizations $orgs)){throw 'Manual organization reset could not be saved.'}
             $item.Category='Review Queue';$item.Placement='Review Queue';$item.ActionLane='Research/review before management';$item.Recommendation='Research/review before management';$item.Risk='Review';$item.ManualOverride=$false;$item.ManualOrganizationUpdated='';$item.ResearchStatus='Review';$item.ResearchComplete=$false;$item.ResearchPerformed=$false;$item.ResearchExhausted=$false;$item.ResearchConfidence=0;$item.ResearchSources=@();$item.ResearchLinks=@();$item.ResearchReason='Awaiting automatic research during Run Scan.';$item.ResearchErrorState='';$item.ResearchStarted='';$item.ResearchCompleted='';$item.OnlineResearchPerformed=$false;$item.ResearchRunDisposition='Unchanged';$item.ResearchRunResolved=$false;$item.ResearchRunOnline=$false;$item.AutoResearchEligible=$true
             $stable='';try{$stable=[string](Get-YumStableIntelligenceKey -Record $item)}catch{};$saveKey=if(-not [string]::IsNullOrWhiteSpace($stable)){$stable}else{[string]$item.Key};if(-not [string]::IsNullOrWhiteSpace($saveKey)){$script:Yum.IntelligenceDb[$saveKey]=$item;if(-not (Save-YumIntelligenceDb -Database $script:Yum.IntelligenceDb)){[void](Save-YumManualOrganizations -Organizations $previousOrgs);throw 'Intelligence database save failed; reset was rolled back.'}}
-            [void](Refresh-YumIntelligenceView -State $ctx);$ctx.ManualOrganizationStatus.Text=('RESET • {0} is back in Review Queue.' -f [string]$item.Name);Set-YumFooter ('↩ Manual organization reset • {0}' -f [string]$item.Name)
+            [void](Refresh-YumIntelligenceView -State $ctx);$ctx.ManualOrganizationStatus.Text=('RESET • {0} is back in Review Queue.' -f [string]$item.Name);Set-YumFooter (' Manual organization reset • {0}' -f [string]$item.Name)
         }catch{Write-YumLogException -Context 'Manual Intelligence organization reset failed' -Exception $_;try{$s.Tag.ManualOrganizationStatus.Text='Reset failed — no changes were committed. Check YUMRAM.log.'}catch{}}})
 
         $state.OpenLocation.Tag=$state;$state.SearchOnline.Tag=$state
@@ -1565,7 +1565,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
             $loc=Resolve-YumRecordLocation -Record $r
             if([string]::IsNullOrWhiteSpace($loc)){ Set-YumFooter ('Could not find the file for {0} on this PC (it may be hidden by Windows or no longer installed).' -f [string]$r.Name); return }
             if(Test-Path -LiteralPath $loc -PathType Leaf){ Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $loc) } else { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $loc) }
-            Set-YumFooter ('📂 Opened {0}' -f $loc)
+            Set-YumFooter (' Opened {0}' -f $loc)
         }catch{ Write-YumLogException -Context 'Open file location failed' -Exception $_.Exception } })
         $state.SearchOnline.Add_Click({param($s,$e) try{
             $r=$s.Tag.ListView.SelectedItem; if($null -eq $r){return}
@@ -1577,7 +1577,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
             $ctx=$s.Tag;$item=$ctx.ListView.SelectedItem
             if($null -eq $item){Set-YumFooter 'Select an item first.';return}
             if($ctx.ResearchBusy){Set-YumFooter 'Research is already running.';return}
-            $ctx.ForceFreshResearch=$true;$ctx.ResearchPendingManual=$false;$ctx.RunResearch.IsEnabled=$false;$ctx.ResearchSelected.IsEnabled=$false;$ctx.Refresh.IsEnabled=$false;$ctx.ActivityStatus.Text='RESEARCHING SELECTED';$ctx.ActivityDetail.Text=('Researching {0} using local identity evidence and optional corroboration.' -f [string]$item.Name);$ctx.ActivityProgress.IsIndeterminate=$true
+            $ctx.ForceFreshResearch=$true;$ctx.ResearchPendingManual=$false;$ctx.RunResearch.IsEnabled=$false;$ctx.ResearchSelected.IsEnabled=$false;$ctx.Refresh.IsEnabled=$false;$ctx.ActivityStatus.Text='Researching selected';$ctx.ActivityDetail.Text=('Researching {0} using local identity evidence and optional corroboration.' -f [string]$item.Name);$ctx.ActivityProgress.IsIndeterminate=$true
             Start-YumIntelligenceResearchAsync -State $ctx -Records @($item)
         }catch{Write-YumLogException -Context 'Research selected item failed' -Exception $_.Exception}})
 
@@ -1588,7 +1588,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
                 $ctx.ResearchPendingManual=$true
                 $ctx.ForceFreshResearch=$true
                 $ctx.Summary.Text='Research is already running. A fresh manual retry will start after the current run.'
-                Set-YumFooter '🧠 Research is already running • manual retry queued.'
+                Set-YumFooter ' Research is already running • manual retry queued.'
                 return
             }
             if($ctx.Busy){Set-YumFooter 'Intelligence Scan is still running. Research will be available when the scan finishes.';return}
@@ -1612,10 +1612,10 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
             $ctx.ForceFreshResearch=$true
             try{ Write-YumLog ('MANUAL RESEARCH ACCEPTED: {0} records queued; ForceFreshResearch=true; OnlineResearch={1}.' -f $queue.Count,[bool]$script:Yum.Config.EnableOnlineResearch) }catch{}
             $ctx.Summary.Text=('RUN RESEARCH is executing {0} items — local evidence first, online verification when required.' -f $queue.Count)
-            Set-YumFooter ('🧠 Manual research started • {0} items.' -f $queue.Count)
+            Set-YumFooter (' Manual research started • {0} items.' -f $queue.Count)
             if($null -ne $ctx.RunResearch){$ctx.RunResearch.IsEnabled=$false}
             Start-YumIntelligenceResearchAsync -State $ctx -Records $queue
-        }catch{Write-YumLogException -Context 'Manual Intelligence Research failed' -Exception $_.Exception;try{if($null -ne $s.Tag -and $null -ne $s.Tag.Summary){$s.Tag.Summary.Text='Research could not start. Check YUMRAM.log.'};Set-YumFooter '⚠ Manual research could not start. Check YUMRAM.log.'}catch{}}})
+        }catch{Write-YumLogException -Context 'Manual Intelligence Research failed' -Exception $_.Exception;try{if($null -ne $s.Tag -and $null -ne $s.Tag.Summary){$s.Tag.Summary.Text='Research could not start. Check YUMRAM.log.'};Set-YumFooter ' Manual research could not start. Check YUMRAM.log.'}catch{}}})
         $state.Timer=New-Object System.Windows.Threading.DispatcherTimer
         $state.Timer.Interval=[TimeSpan]::FromMilliseconds(500)
         $state.Timer.Tag=$state
@@ -1679,7 +1679,7 @@ $stateLabel=if($null -ne $r.StateText){[string]$r.StateText}else{if($r.Live){'LI
         } catch { Write-YumLogException -Context 'Intelligence live Research attach failed' -Exception $_.Exception }
 
         # RUN SCAN is the single normal workflow; unresolved records are automatically researched after inventory is built.
-        try{if(-not $state.ResearchBusy){$state.ActivityStatus.Text='READY';$state.ActivityDetail.Text=('Saved knowledge loaded • unresolved items are researched automatically during Run Scan.' -f @($state.Data.Records|Where-Object{Test-YumResearchUnresolved -Record $_}).Count);$state.ActivityProgress.IsIndeterminate=$false;$state.ActivityProgress.Value=0}}catch{}
+        try{if(-not $state.ResearchBusy){$state.ActivityStatus.Text='Ready';$state.ActivityDetail.Text=('Saved knowledge loaded • unresolved items are researched automatically during Run Scan.' -f @($state.Data.Records|Where-Object{Test-YumResearchUnresolved -Record $_}).Count);$state.ActivityProgress.IsIndeterminate=$false;$state.ActivityProgress.Value=0}}catch{}
         # 5.6: hosted as a persistent page (keeps scanning/researching while other pages are open).
         if(-not (Enter-YumPage -Key 'Intelligence' -Window $window -Persistent)){
             [void]$window.Show()
@@ -1742,8 +1742,8 @@ function Get-YumResearchStatusForUi {
             $scanOwnsStrip=([bool]$State['Busy'] -and -not [bool]$State['ResearchBusy'])
             if($null -ne $State.ResearchProgress -and $scanOwnsStrip){ if($stage -eq 'Complete'){ $State.ResearchProgress.Text=('Complete • {0}' -f $message) } }
             elseif($null -ne $State.ResearchProgress){
-                if($stage -eq 'Complete'){ $State.ResearchProgress.Text=('Complete • {0}' -f $message); try{$State.ActivityStatus.Text='RESEARCH COMPLETE';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=100}catch{} } elseif($stage -eq 'Research Error'){ $State.ResearchProgress.Text=('Research ERROR {0}/{1} • {2} • {3}' -f $index,$total,$name,$message); try{$State.ActivityStatus.Text='RESEARCH ERROR';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=([math]::Min(100,[math]::Max(0,($index / [double][math]::Max(1,$total))*100)))}catch{} }
-                elseif($total -gt 0){ $State.ResearchProgress.Text=('Research {0}/{1} • {2}' -f $index,$total,$stage); try{$State.ActivityStatus.Text=('RESEARCHING {0} OF {1}' -f $index,$total);$State.ActivityDetail.Text=('Now looking at: {0}  —  {1}' -f $name,(Get-YumResearchStageWords -Stage $stage));$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=[math]::Min(100,[math]::Max(0,($index / [double]$total)*100))}catch{} }
+                if($stage -eq 'Complete'){ $State.ResearchProgress.Text=('Complete • {0}' -f $message); try{$State.ActivityStatus.Text='Research complete';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=100}catch{} } elseif($stage -eq 'Research Error'){ $State.ResearchProgress.Text=('Research ERROR {0}/{1} • {2} • {3}' -f $index,$total,$name,$message); try{$State.ActivityStatus.Text='Research error';$State.ActivityDetail.Text=$message;$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=([math]::Min(100,[math]::Max(0,($index / [double][math]::Max(1,$total))*100)))}catch{} }
+                elseif($total -gt 0){ $State.ResearchProgress.Text=('Research {0}/{1} • {2}' -f $index,$total,$stage); try{$State.ActivityStatus.Text=('Researching {0} of {1}' -f $index,$total);$State.ActivityDetail.Text=('Now looking at: {0}  —  {1}' -f $name,(Get-YumResearchStageWords -Stage $stage));$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=[math]::Min(100,[math]::Max(0,($index / [double]$total)*100))}catch{} }
                 else { $State.ResearchProgress.Text=('Research • {0}' -f $stage) }
             }
             # 5.5: per-item results (Organized/Unknown/...) used to clear ResearchBusy between items while the
@@ -1997,7 +1997,7 @@ function Start-YumIntelligenceResearchAsync {
                     try{if(Test-Path -LiteralPath $ctx.ConfigPath){Remove-Item -LiteralPath $ctx.ConfigPath -Force -ErrorAction SilentlyContinue}}catch{}
                     try{Remove-YumOwnedResearchLiveCheckpoint -Path $ctx.LiveResultsPath -RunId $ctx.RunId}catch{}
                     $ctx.State.Summary.Text=if($pending){'Research timed out. Starting the queued manual retry.'}else{'Scan complete; automatic research timed out. Current scan results remain usable; automatic research can retry on the next scan.'}
-                    $timeoutFooter = if($pending){'⚠ Research timed out • starting queued manual retry.'}else{'⚠ Research timed out; automatic research can retry on the next scan.'}
+                    $timeoutFooter = if($pending){' Research timed out • starting queued manual retry.'}else{' Research timed out; automatic research can retry on the next scan.'}
                     Set-YumFooter $timeoutFooter
                     if($pending){
                         try{
@@ -2073,16 +2073,16 @@ function Start-YumIntelligenceResearchAsync {
                 $cachedCount = 0
                 if($null -ne $result.PSObject.Properties['CachedCount']){$cachedCount=[int]$result.CachedCount}
                 $ctx.State.Summary.Text=('Research complete — classified {0}; researched {1}; cached {2}; online verified {3}; organized {4}; Unknown {5}; errors {6}.' -f @($live).Count,[int]$result.ResearchedCount,$cachedCount,[int]$result.OnlineResearchCount,[int]$result.ReviewResolvedCount,[int]$result.UnknownCount,$researchErrorCount)
-                Set-YumFooter ('🧠 Research complete • {0} researched • {1} cached • {2} online • {3} organized • {4} Unknown • {5} errors.' -f [int]$result.ResearchedCount,$cachedCount,[int]$result.OnlineResearchCount,[int]$result.ReviewResolvedCount,[int]$result.UnknownCount,$researchErrorCount)
+                Set-YumFooter (' Research complete • {0} researched • {1} cached • {2} online • {3} organized • {4} Unknown • {5} errors.' -f [int]$result.ResearchedCount,$cachedCount,[int]$result.OnlineResearchCount,[int]$result.ReviewResolvedCount,[int]$result.UnknownCount,$researchErrorCount)
                 try{Remove-YumOwnedResearchLiveCheckpoint -Path $liveResultsPath -RunId $runId}catch{}
             } catch {
                 Write-YumLogException -Context 'Intelligence research result/UI application failed' -Exception $_.Exception
                 $ctx.State.Summary.Text='Scan complete, but research could not be applied. Check YUMRAM.log.'
-                Set-YumFooter '⚠ Scan complete; research application failed.'
+                Set-YumFooter ' Scan complete; research application failed.'
             } finally {
                 $pendingManual=$false
                 try{$pendingManual=[bool]$ctx.State.ResearchPendingManual}catch{}
-                $ctx.State.ResearchBusy=$false;$ctx.State.ResearchRunId='';$ctx.State.ResearchProgressCount=0;$ctx.State.ResearchProgressText='Ready';$ctx.State.ResearchPendingManual=$false;try{$ctx.State.RunResearch.Content='🧠  RUN RESEARCH';$ctx.State.Refresh.IsEnabled=$true;$ctx.State.ActivityStatus.Text='READY';$ctx.State.ActivityDetail.Text=('Saved knowledge • unresolved items are researched automatically during Run Scan.' );$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=0}catch{}
+                $ctx.State.ResearchBusy=$false;$ctx.State.ResearchRunId='';$ctx.State.ResearchProgressCount=0;$ctx.State.ResearchProgressText='Ready';$ctx.State.ResearchPendingManual=$false;try{$ctx.State.RunResearch.Content='  RUN RESEARCH';$ctx.State.Refresh.IsEnabled=$true;$ctx.State.ActivityStatus.Text='Ready';$ctx.State.ActivityDetail.Text=('Saved knowledge • unresolved items are researched automatically during Run Scan.' );$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=0}catch{}
                 try{if(Test-Path -LiteralPath $ctx.QueuePath){Remove-Item -LiteralPath $ctx.QueuePath -Force -ErrorAction SilentlyContinue}}catch{}
                 try{if(Test-Path -LiteralPath $ctx.ConfigPath){Remove-Item -LiteralPath $ctx.ConfigPath -Force -ErrorAction SilentlyContinue}}catch{}
                 try{$ctx.Worker.Dispose()}catch{}
@@ -2092,7 +2092,7 @@ function Start-YumIntelligenceResearchAsync {
                         if($retry.Count -gt 0){
                             $ctx.State.ForceFreshResearch=$true
                             $ctx.State.Summary.Text=('Starting queued manual retry for {0} unresolved items.' -f $retry.Count)
-                            Set-YumFooter ('🧠 Starting queued manual research retry • {0} items.' -f $retry.Count)
+                            Set-YumFooter (' Starting queued manual research retry • {0} items.' -f $retry.Count)
                             $ctx.State.Window.Dispatcher.BeginInvoke([Action]{ Start-YumIntelligenceResearchAsync -State $ctx.State -Records $retry }) | Out-Null
                         }
                     } catch { Write-YumLogException -Context 'Queued manual research retry failed' -Exception $_.Exception }
@@ -2172,7 +2172,7 @@ function Start-YumIntelligenceScanAsync {
             $ctx=$s.Tag
             if(-not $ctx.Async.IsCompleted){
                 if(((Get-Date)-$ctx.Started).TotalSeconds -ge [double]$ctx.TimeoutSeconds){
-                    $s.Stop();try{$ctx.Worker.Stop()}catch{};try{$ctx.Worker.Dispose()}catch{};$ctx.State.Busy=$false;if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true};$ctx.State.LastScan.Text='Scan timed out after 90 seconds.';$ctx.State.Summary.Text='Intelligence Scan timed out. No partial results were applied.';try{$ctx.State.ActivityStatus.Text='SCAN TIMEOUT';$ctx.State.ActivityDetail.Text='The scan exceeded the 90-second safety limit. No partial results were applied.';$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=0}catch{};Set-YumFooter '⚠ Intelligence Scan timed out.';Write-YumLog 'Intelligence Scan timed out after 90 seconds.'
+                    $s.Stop();try{$ctx.Worker.Stop()}catch{};try{$ctx.Worker.Dispose()}catch{};$ctx.State.Busy=$false;if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true};$ctx.State.LastScan.Text='Scan timed out after 90 seconds.';$ctx.State.Summary.Text='Intelligence Scan timed out. No partial results were applied.';try{$ctx.State.ActivityStatus.Text='Scan timeout';$ctx.State.ActivityDetail.Text='The scan exceeded the 90-second safety limit. No partial results were applied.';$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=0}catch{};Set-YumFooter ' Intelligence Scan timed out.';Write-YumLog 'Intelligence Scan timed out after 90 seconds.'
                 }
                 return
             }
@@ -2289,7 +2289,7 @@ function Start-YumIntelligenceScanAsync {
                             if($null -eq $saved.PSObject.Properties['Memory']){$saved|Add-Member -NotePropertyName Memory -NotePropertyValue '—' -Force}else{$saved.Memory='—'}
                             if($null -eq $saved.PSObject.Properties['CPU']){$saved|Add-Member -NotePropertyName CPU -NotePropertyValue '—' -Force}else{$saved.CPU='—'}
                             if($null -eq $saved.PSObject.Properties['PID']){$saved|Add-Member -NotePropertyName PID -NotePropertyValue '—' -Force}else{$saved.PID='—'}
-                            $saved.Live=$false;$saved.StateText='SAVED';$saved.Reason='Saved classification; not present in current live scan.'
+                            $saved.Live=$false;$saved.StateText='Saved';$saved.Reason='Saved classification; not present in current live scan.'
                             $merged += $saved
                         } catch { Write-YumLogException -Context ('Saved Intelligence record normalization failed for {0}' -f [string]$saved.Name) -Exception $_.Exception }
                     }
@@ -2328,48 +2328,48 @@ function Start-YumIntelligenceScanAsync {
                 if($researchInput.Count -gt 0 -and -not $ctx.State.ResearchBusy){
                     $ctx.State.ForceFreshResearch=$false
                     try {
-                        $ctx.State.ActivityStatus.Text='RESEARCHING UNKNOWN ITEMS'
+                        $ctx.State.ActivityStatus.Text='Researching unknown items'
                         $ctx.State.ActivityDetail.Text=('Scan inventory complete • automatically researching {0} unresolved items.' -f $researchInput.Count)
                         $ctx.State.ActivityProgress.IsIndeterminate=$true
                     } catch {}
                     Start-YumIntelligenceResearchAsync -State $ctx.State -Records $researchInput
                 } else {
-                    try{$ctx.State.ActivityStatus.Text='SCAN COMPLETE';$ctx.State.ActivityDetail.Text='Inventory and intelligence are current.';$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=100}catch{}
+                    try{$ctx.State.ActivityStatus.Text='Scan complete';$ctx.State.ActivityDetail.Text='Inventory and intelligence are current.';$ctx.State.ActivityProgress.IsIndeterminate=$false;$ctx.State.ActivityProgress.Value=100}catch{}
                 }
                 $saved=[int]$ctx.State.Data.SavedCount
                 if($null -ne $ctx.State.DatabaseStatus){$ctx.State.DatabaseStatus.Text=('Local intelligence profile saved • {0:N0} classified records' -f $saved)}
                 if($null -ne $ctx.State.DatabaseCount){$ctx.State.DatabaseCount.Text=('{0:N0}' -f $saved)}
                 if([string]$ctx.State.Data.Status -eq 'Failed'){
-                    $ctx.State.Summary.Text='Intelligence Scan failed. No partial results were applied.';Set-YumFooter '⚠ Intelligence Scan failed.'
+                    $ctx.State.Summary.Text='Intelligence Scan failed. No partial results were applied.';Set-YumFooter ' Intelligence Scan failed.'
                 }
                 elseif(@($ctx.State.Data.Errors).Count -gt 0){
-                    $ctx.State.Summary.Text=('Scan completed with {0} warnings. Results were organized from the successful portions.' -f @($ctx.State.Data.Errors).Count);Set-YumFooter '🧠 Intelligence Scan completed with warnings.'
+                    $ctx.State.Summary.Text=('Scan completed with {0} warnings. Results were organized from the successful portions.' -f @($ctx.State.Data.Errors).Count);Set-YumFooter ' Intelligence Scan completed with warnings.'
                 }
                 elseif($researchInput.Count -gt 0){
-                    $ctx.State.Summary.Text=('Scan completed — {0} items inventoried. Automatically researching {1} unresolved items.' -f @($ctx.State.Data.Records).Count,$researchInput.Count);Set-YumFooter ('🧠 Scan complete • automatic research started for {0} unresolved items.' -f $researchInput.Count)
+                    $ctx.State.Summary.Text=('Scan completed — {0} items inventoried. Automatically researching {1} unresolved items.' -f @($ctx.State.Data.Records).Count,$researchInput.Count);Set-YumFooter (' Scan complete • automatic research started for {0} unresolved items.' -f $researchInput.Count)
                 }
                 else{
-                    $ctx.State.Summary.Text=('Scan completed — {0} items inventoried. No research is required.' -f @($ctx.State.Data.Records).Count);Set-YumFooter '🧠 Intelligence Scan completed • no research required.'
+                    $ctx.State.Summary.Text=('Scan completed — {0} items inventoried. No research is required.' -f @($ctx.State.Data.Records).Count);Set-YumFooter ' Intelligence Scan completed • no research required.'
                 }
             } catch {
                 Write-YumLogException -Context 'Intelligence Scan result/UI application failed' -Exception $_.Exception
                 $ctx.State.Summary.Text='Intelligence Scan failed — check YUMRAM.log.';$ctx.State.LastScan.Text='Scan failed'
             } finally {
                 $ctx.State.Busy=$false
-                if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true;$ctx.State.Refresh.Content='🔍  Run scan'}
+                if($null -ne $ctx.State.Refresh){$ctx.State.Refresh.IsEnabled=$true;$ctx.State.Refresh.Content='  Run scan'}
                 # Busy is cleared above. Recompute the research-button state now; the scan
                 # completion refresh intentionally ran while Busy=$true and therefore disabled it.
                 # A revision-based refresh may otherwise skip this state transition.
                 if($null -ne $ctx.State.RunResearch -and -not $ctx.State.ResearchBusy){
-                    $ctx.State.RunResearch.Content='🧠  RUN RESEARCH'
+                    $ctx.State.RunResearch.Content='  RUN RESEARCH'
                     $hasRecords=$false
                     try{$hasRecords=(@($ctx.State.Data.Records|Where-Object{$null -ne $_}).Count -gt 0)}catch{}
                     $ctx.State.RunResearch.IsEnabled=$hasRecords
                 }
                 # Never leave the activity panel visually stuck in SCANNING after an exception.
                 try{
-                    if([string]$ctx.State.ActivityStatus.Text -eq 'SCANNING SYSTEM'){
-                        $ctx.State.ActivityStatus.Text='SCAN ERROR'
+                    if([string]$ctx.State.ActivityStatus.Text -eq 'Scanning system'){
+                        $ctx.State.ActivityStatus.Text='Scan error'
                         $ctx.State.ActivityDetail.Text='Scan finished with an application error. Check YUMRAM.log.'
                         $ctx.State.ActivityProgress.IsIndeterminate=$false
                     }
@@ -2444,7 +2444,7 @@ function Update-YumIntelligenceList {
     $State.CachedCount.Text=[string]$cached
     $State.ResearchErrorCount.Text=[string]$errors
     if($null -ne $State.DatabaseCount){$State.DatabaseCount.Text=('{0:N0} saved records' -f [int]$script:Yum.IntelligenceDb.Count)}
-    if($State.ResearchBusy){$State.ResearchProgress.Text=if($null -ne $State.ResearchProgressText){[string]$State.ResearchProgressText}else{'Research in progress…'}}elseif(-not $State.Busy){$State.ResearchProgress.Text=($(if($needs.Count -gt 0){'Ready • {0} items not checked yet - Run Scan checks them' -f $needs.Count}else{'Ready • everything is checked'})); try{$State.ActivityStatus.Text='READY';$State.ActivityDetail.Text=('Press Run Scan to check everything on this PC. Click any item to see what it is and our advice.' -f $needs.Count);$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=0}catch{}}
+    if($State.ResearchBusy){$State.ResearchProgress.Text=if($null -ne $State.ResearchProgressText){[string]$State.ResearchProgressText}else{'Research in progress…'}}elseif(-not $State.Busy){$State.ResearchProgress.Text=($(if($needs.Count -gt 0){'Ready • {0} items not checked yet - Run Scan checks them' -f $needs.Count}else{'Ready • everything is checked'})); try{$State.ActivityStatus.Text='Ready';$State.ActivityDetail.Text=('Press Run Scan to check everything on this PC. Click any item to see what it is and our advice.' -f $needs.Count);$State.ActivityProgress.IsIndeterminate=$false;$State.ActivityProgress.Value=0}catch{}}
     $State.Summary.Text=('Showing {0} of {1} • not checked yet {2} • identified {3} • not identified {4} • will retry {5}' -f $rows.Count,$all.Count,$needs.Count,$resolved.Count,$unknown.Count,$errors)
 }
 
@@ -2484,7 +2484,7 @@ function Show-YumMemoryReclaim {
         try{
             $adminText=$window.FindName('AdminText')
             if($null -ne $adminText){
-                if(Test-YumIsElevated){$adminText.Text='✓ Administrator: full reclaim';$adminText.Foreground=Get-YumBrush '#86EFAC'}
+                if(Test-YumIsElevated){$adminText.Text=' Administrator: full reclaim';$adminText.Foreground=Get-YumBrush '#86EFAC'}
                 else{$adminText.Text='Not administrator: * steps skipped';$adminText.Foreground=Get-YumBrush '#FDE68A';$adminText.ToolTip='Restart YUMRAM with "Run as administrator" to include the steps marked *.'}
             }
         }catch{}
@@ -2515,7 +2515,7 @@ function Show-YumMemoryReclaim {
                 $State.LastGain.Text='—'
                 $State.Summary.Text='Ready — no reclaim has been completed yet.'
                 $State.Measurement.Text='The Center intentionally does not scan processes just to open this window.'
-                $State.Footer.Text='Ready 💜'
+                $State.Footer.Text='Ready '
                 return
             }
             if($rebuild){foreach($row in @($view.Rows)){[void]$State.Items.Items.Add($row)}}
@@ -2529,7 +2529,7 @@ function Show-YumMemoryReclaim {
             $verify=[string]$view.VerificationStatus
             $retained=if($null -ne $view.RetainedGainGB){'+{0:N2} GB' -f [double]$view.RetainedGainGB}elseif($null -ne $view.Verification15sGB){'+{0:N2} GB at 15s (30s pending)' -f [double]$view.Verification15sGB}elseif($null -ne $view.Verification5sGB){'+{0:N2} GB at 5s (30s pending)' -f [double]$view.Verification5sGB}else{'Pending'}
             $State.Measurement.Text=("Last Free RAM:`nMore RAM for programs: +{0:N2} GB`nTaken from idle programs: {1:N0} MB`nStill there after Windows settled: {2}`nChecked: {3}`nSteps that worked: {4}" -f $view.GainGB,$view.WorkingSetReducedMB,$retained,$verify,@($view.Rows|Where-Object{$_.Result -eq 'Completed'}).Count)
-            $State.Footer.Text='Showing actual completed results — no preview scan 💜'
+            $State.Footer.Text='Showing actual completed results — no preview scan '
         }
 
         $run={param($State,$Mode)

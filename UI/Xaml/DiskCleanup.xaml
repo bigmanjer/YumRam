@@ -21,22 +21,21 @@
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
         <Button x:Name="RestartAdmin" Content="Restart as administrator" Style="{StaticResource GhostButton}" Margin="0,0,8,0" ToolTip="Restarts YUMRAM with administrator rights so Windows' own files (old updates, logs, Windows.old) can be cleaned too. Uses your no-prompt setup if you have one, otherwise Windows asks once."/>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Measure every category again."/>
+        <Button x:Name="Reload" Content="  Check again" Style="{StaticResource ScanButton}" ToolTip="Measure every category again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Disk cleanup" Style="{StaticResource AppTitle}"/>
-        <TextBlock Text="Free disk space by removing caches and leftovers that Windows and your programs rebuild by themselves. Never your files, cookies, saved passwords or browser history. You see the size of everything before anything is removed." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Our advice:  "/><Run Text="Clean (recommended)" Foreground="{StaticResource Success}" FontWeight="SemiBold"/><Run Text=" safe for everyone  •  "/><Run Text="Your call" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" safe, with a small side effect (click it to read)."/></TextBlock>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Free disk space by removing caches and leftovers that Windows and your programs rebuild by themselves. Never your files, cookies, saved passwords or browser history. You see the size of everything before anything is removed.&#10;&#10;Our advice:  Clean (recommended) safe for everyone&#10;Your call safe, with a small side effect (click it to read)." ToolTipService.ShowDuration="60000"><Run Text="Free space from caches and leftovers that rebuild themselves. Never your files."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="CAN BE FREED NOW" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumJunk" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="WINDOWS DRIVE FREE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumDrive" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumDriveBar" Margin="0,4,0,0" Maximum="100"/><TextBlock x:Name="SumDrivesMore" Visibility="Collapsed" Margin="0,5,0,0" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="FREED BY YUMRAM" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumFreed" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Can be freed now" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumJunk" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Windows drive free" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumDrive" Text="--" Style="{StaticResource StatValue}" FontSize="22"/><ProgressBar x:Name="SumDriveBar" Margin="0,4,0,0" Maximum="100"/><TextBlock x:Name="SumDrivesMore" Visibility="Collapsed" Margin="0,5,0,0" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Freed by YUMRAM" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumFreed" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0" ToolTip="Once a week YUMRAM removes only the safest leftovers: old temporary files, crash reports and Windows Update downloads older than 10 days. Off until you turn it on.">
-        <StackPanel><TextBlock Text="AUTOMATIC WEEKLY CLEAN" Style="{StaticResource StatLabel}"/><CheckBox x:Name="AutoClean" Content="On" Margin="0,8,0,0"/><TextBlock x:Name="AutoLast" Text="" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+        <StackPanel><TextBlock Text="Automatic weekly clean" Style="{StaticResource StatLabel}"/><CheckBox x:Name="AutoClean" Content="On" Margin="0,8,0,0"/><TextBlock x:Name="AutoLast" Text="" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
           <!-- 5.15.5: Windows' own automatic cleaner (old Downloads / Recycle Bin, OneDrive files online-only) - shown, not duplicated --></StackPanel></Border>
     </UniformGrid>
 
@@ -52,7 +51,7 @@
               <CheckBox x:Name="PickAll" DockPanel.Dock="Right" Content="Select all" VerticalAlignment="Center" Margin="16,0,4,0" ToolTip="Tick every category that can be cleaned now (click again to untick all). You still confirm the total before anything is removed."/>
               <Button x:Name="CleanSelected" DockPanel.Dock="Right" Content="Clean selected" Style="{StaticResource PrimaryButton}" Padding="14,4" ToolTip="Removes the ticked categories after you confirm the total."/>
               <DockPanel>
-                <TextBlock Text="SAFE TO CLEAN" DockPanel.Dock="Left" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
+                <TextBlock Text="Safe to clean" DockPanel.Dock="Left" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
                 <!-- 5.17.1 (user: "loading bar indicating when clean is finished, then update automatically"). In the header
                      line so the list keeps its room. -->
                 <Border x:Name="CleanProgress" Visibility="Collapsed" Margin="14,0,4,0" Padding="10,4,10,5" CornerRadius="6" Background="#1AA855F7" BorderBrush="#40A855F7" BorderThickness="1" VerticalAlignment="Center">
@@ -102,12 +101,12 @@
           <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="14,10,10,6">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="UsageExplorer" Content="📊  Every drive, Explorer-style" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,6,0" ToolTip="Open Disk space: every drive, a folder tree like File Explorer, biggest first, with the biggest files, kinds of files and their age."/>
-                <Button x:Name="UsageUp" Content="↑ Up" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,6,0" ToolTip="Go to the folder above."/>
+                <Button x:Name="UsageExplorer" Content="  Open in File Explorer" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,6,0" ToolTip="Open This PC in File Explorer to look through every drive and folder."/>
+                <Button x:Name="UsageUp" Content=" Up" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,6,0" ToolTip="Go to the folder above."/>
                 <Button x:Name="UsageScan" Content="Scan" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,0,6,0" ToolTip="Measure every folder below the path on the left (a full drive can take a minute or two)."/>
                 <Button x:Name="UsageOpen" Content="Open location" Style="{StaticResource GhostButton}" Padding="10,3" ToolTip="Show the selected folder or file in File Explorer. YUMRAM never deletes your files; you decide there."/>
               </StackPanel>
-              <TextBlock Text="WHAT'S USING MY DISK" Style="{StaticResource StatLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <TextBlock Text="What's using my disk" Style="{StaticResource StatLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <TextBox x:Name="UsagePath" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Folder or drive to measure, e.g. C:\ or your user folder."/>
             </DockPanel>
             <TextBlock x:Name="UsageStatus" DockPanel.Dock="Top" Text="" Style="{StaticResource Caption}" Margin="14,0,14,4" TextWrapping="Wrap"/>
@@ -212,18 +211,18 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="WHAT IS IT?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="What is it?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a category" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainSub" Text="" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
             <TextBlock x:Name="ExplainWhy" Text="Pick a category to see what it is, what removing it changes and our advice. Tick the ones you want and press Clean selected." Style="{StaticResource Answer}" Margin="0,10,0,0"/>
             <StackPanel x:Name="ExplainBody" Visibility="Collapsed">
-              <TextBlock Text="WHAT HAPPENS IF I CLEAN IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="What happens if I clean it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainEffect" Style="{StaticResource Answer}"/>
-              <TextBlock Text="CAN I UNDO IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Can I undo it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainUndo" Style="{StaticResource Answer}"/>
               <Button x:Name="OpenFolder" Content="Open folder - look before cleaning" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,12,0,0" HorizontalAlignment="Left" ToolTip="Opens this category's folder in File Explorer so you can see exactly what is there. Nothing is deleted until you press Clean selected."/>
             </StackPanel>
-            <TextBlock Text="LAST CLEAN" Style="{StaticResource Question}" Margin="0,22,0,2"/>
+            <TextBlock Text="Last clean" Style="{StaticResource Question}" Margin="0,22,0,2"/>
             <TextBlock x:Name="LastResult" Text="Nothing cleaned yet." Style="{StaticResource Answer}"/>
             <Button x:Name="SeeDeleted" Content="See what was deleted" Style="{StaticResource GhostButton}" Padding="10,3" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="Opens the exact list of files the last clean removed (category, file, size)."/>
           </StackPanel>

@@ -22,22 +22,21 @@
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,12,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
-        <Button x:Name="FindOrphans" Content="🧹  Leftovers of removed programs" Margin="0,0,6,0" ToolTip="Like IObit Uninstaller's leftover scan: folders, shortcuts, scheduled tasks and start-with-Windows entries that programs removed earlier left behind. Only what nothing installed or running uses is listed."/>
+        <Button x:Name="FindOrphans" Content="  Leftovers of removed programs" Margin="0,0,6,0" ToolTip="Like IObit Uninstaller's leftover scan: folders, shortcuts, scheduled tasks and start-with-Windows entries that programs removed earlier left behind. Only what nothing installed or running uses is listed."/>
         <Button x:Name="History" Content="History" Style="{StaticResource GhostButton}" Margin="0,0,6,0" ToolTip="Everything uninstalled and cleaned up with YUMRAM (uninstall-history.txt)."/>
-            <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the list of installed programs again."/>
+            <Button x:Name="Reload" Content="  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the list of installed programs again."/>
       </StackPanel>
         <TextBlock Text="Uninstall programs" Style="{StaticResource AppTitle}" VerticalAlignment="Top"/>
     </DockPanel>
-        <TextBlock Text="Every program and Store app installed on this PC. Uninstall runs the program's own uninstaller (the same one Settings &gt; Apps uses); afterwards YUMRAM finds what it left behind. Leftovers go to the Recycle Bin and registry entries are backed up first, so nothing is lost for good." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Our advice:  "/><Run Text="Your call" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" remove it if you do not use it  •  "/><Run Text="Careful" Foreground="{StaticResource Pink}" FontWeight="SemiBold"/><Run Text=" other programs, games or your devices may need it  •  "/><Run Text="Broken entry" Foreground="{StaticResource Warning}" FontWeight="SemiBold"/><Run Text=" the program is already gone - only its entry is left"/></TextBlock>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Every program and Store app installed on this PC. Uninstall runs the program's own uninstaller (the same one Settings &gt; Apps uses); afterwards YUMRAM finds what it left behind. Leftovers go to the Recycle Bin and registry entries are backed up first, so nothing is lost for good.&#10;&#10;Our advice:  Your call remove it if you do not use it&#10;Careful other programs, games or your devices may need it&#10;Broken entry the program is already gone - only its entry is left" ToolTipService.ShowDuration="60000"><Run Text="Every program and Store app - uninstalled, then its leftovers cleaned up."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
     </StackPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="PROGRAMS AND APPS" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumCount" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="SPACE THEY USE" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumSize" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="INSTALLED IN THE LAST 30 DAYS" Style="{StaticResource StatLabel}" Foreground="{StaticResource Info}"/><TextBlock x:Name="SumRecent" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="BIGGEST" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumBiggest" Text="--" Style="{StaticResource StatValue}" FontSize="18" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Programs and apps" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumCount" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Space they use" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumSize" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Installed in the last 30 days" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumRecent" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Biggest" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumBiggest" Text="--" Style="{StaticResource StatValue}" FontSize="18" TextTrimming="CharacterEllipsis"/></StackPanel></Border>
     </UniformGrid>
 
     <!-- List | details -->
@@ -53,7 +52,7 @@
             </ComboBox>
             <Grid VerticalAlignment="Center">
               <TextBox x:Name="Search" VerticalAlignment="Center" ToolTip="Type part of a name or publisher to filter the list."/>
-              <TextBlock x:Name="SearchHint" Text="🔍  Search programs or publishers…" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource TextMuted}" FontSize="13"/>
+              <TextBlock x:Name="SearchHint" Text="  Search programs or publishers…" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource TextMuted}" FontSize="13"/>
             </Grid>
           </DockPanel>
           <!-- 5.27.3 (user: "i like this one … swap the one for uninstall page"): the Disk cleanup progress strip, here too. -->
@@ -99,26 +98,26 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock x:Name="PanelLabel" Text="WHAT IS IT?" Style="{StaticResource StatLabel}"/>
+            <TextBlock x:Name="PanelLabel" Text="What is it?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a program" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainSub" Text="" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
             <TextBlock x:Name="ExplainAdvice" Text="Pick a program to see what it is, how much space it uses, and to uninstall it. YUMRAM runs its own uninstaller and then cleans up what it leaves behind." Style="{StaticResource Answer}" Margin="0,10,0,0"/>
             <StackPanel x:Name="ExplainBody" Visibility="Collapsed">
               <!-- 5.18.1: learn what it is without searching yourself -->
               <WrapPanel Margin="0,10,0,0">
-                <Button x:Name="LookUp" Content="🔎  Look it up" Margin="0,0,8,0" ToolTip="A short summary from Wikipedia, shown here. Only the program's name is sent."/>
+                <Button x:Name="LookUp" Content="  Look it up" Margin="0,0,8,0" ToolTip="A short summary from Wikipedia, shown here. Only the program's name is sent."/>
                 <Button x:Name="WebSearch" Content="Search the web ›" Style="{StaticResource GhostButton}" ToolTip="Opens a web search about this program in your browser."/>
               </WrapPanel>
               <TextBlock x:Name="OnlineText" Style="{StaticResource Answer}" Margin="0,8,0,0" Visibility="Collapsed"/>
               <TextBlock x:Name="OnlineSource" FontSize="11.5" Foreground="{StaticResource Info}" Cursor="Hand" TextDecorations="Underline" Margin="0,4,0,0" Visibility="Collapsed"/>
-              <TextBlock Text="WHERE IS IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Where is it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainPath" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
               <Button x:Name="Uninstall" Content="Uninstall…" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" MinHeight="38"/>
-              <Button x:Name="OpenLocation" Content="📂  Show in File Explorer" Margin="0,8,0,0" ToolTip="Open the folder this program is installed in."/>
+              <Button x:Name="OpenLocation" Content="  Show in File Explorer" Margin="0,8,0,0" ToolTip="Open the folder this program is installed in."/>
             </StackPanel>
             <!-- After an uninstall: what it left behind -->
             <StackPanel x:Name="LeftPanel" Visibility="Collapsed" Margin="0,16,0,0">
-              <TextBlock Text="LEFT BEHIND" Style="{StaticResource StatLabel}"/>
+              <TextBlock Text="Left behind" Style="{StaticResource StatLabel}"/>
               <TextBlock x:Name="LeftText" Text="" Style="{StaticResource Answer}"/>
               <ListView x:Name="Leftovers" BorderThickness="0" Background="Transparent" Margin="0,8,0,0" MaxHeight="300" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.View><GridView>

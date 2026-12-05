@@ -69,7 +69,7 @@ function Set-YumCleanProgress {
     if([bool]$p['Refreshing']){
         $ui.CleanProgressText.Text=('Finished - freed {0}. Updating the list…' -f (Format-YumBytes ([double]$p.Freed)))
     } else {
-        $ui.CleanProgressText.Text=('✓ Finished - freed {0}. List updated.' -f (Format-YumBytes ([double]$p.Freed)))
+        $ui.CleanProgressText.Text=(' Finished - freed {0}. List updated.' -f (Format-YumBytes ([double]$p.Freed)))
     }
     if(-not $p['Took']){ $p.Took=$time }
     $ui.CleanProgressCount.Text=('took {1}' -f $total,$p.Took)
@@ -434,7 +434,7 @@ function Show-YumDiskCleanup {
             $st.Ui.DupStatus.Text=('{0} copies moved to the Recycle Bin, {1} freed.{2}' -f $r.Removed,(Format-YumBytes $r.Freed),$(if(@($r.Failed).Count){' Not moved: '+(@($r.Failed) -join ', ')}else{''}))
             Update-YumDupButton -State $st; try{ Show-YumToast -Text ('{0} freed' -f (Format-YumBytes $r.Freed)) }catch{} }catch{ $s.Tag.Ui.DupStatus.Text=$_.Exception.Message } })
         $ui.UsageScan.Add_Click({param($s,$e) if($null -ne $s.Tag['Usage']){ Stop-YumDiskUsage -State $s.Tag } else { Start-YumDiskUsage -State $s.Tag -Path ([string]$s.Tag.Ui.UsagePath.Text).Trim() } })
-        $ui.UsageExplorer.Add_Click({param($s,$e) Open-YumPage -Key 'DiskSpace' })
+        $ui.UsageExplorer.Add_Click({param($s,$e) try{ Start-Process -FilePath (Join-Path $env:windir 'explorer.exe') -ArgumentList 'shell:MyComputerFolder' }catch{} })
         $ui.UsageUp.Add_Click({param($s,$e) try{ $p=[IO.Directory]::GetParent(([string]$s.Tag.Ui.UsagePath.Text).TrimEnd('\')); if($null -ne $p){ Start-YumDiskUsage -State $s.Tag -Path $p.FullName } }catch{} })
         $ui.UsageFolders.Add_MouseDoubleClick({param($s,$e) try{ $it=$s.SelectedItem; if($null -ne $it -and [bool]$it.IsFolder){ Start-YumDiskUsage -State $s.Tag -Path ([string]$it.Path) } }catch{} })
         $ui.UsageOpen.Add_Click({param($s,$e)

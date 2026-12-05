@@ -6,7 +6,7 @@
     <TextBlock x:Name="DialogTitle" Grid.Row="0" Text="YUMRAM" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brand}" />
     <TextBlock x:Name="DialogDescription" Grid.Row="1" Text="" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Margin="0,6,0,12" />
     <ListBox x:Name="Items" Grid.Row="2" SelectionMode="Extended" />
-    <Grid Grid.Row="3" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBox x:Name="Input" Height="36" VerticalContentAlignment="Center" Margin="0,0,6,0" /><Button x:Name="Add" Grid.Column="1" Content="＋ Add" Width="82" Height="36" /><Button x:Name="Remove" Grid.Column="2" Content="− Remove" Width="96" Height="36" /></Grid>
+    <Grid Grid.Row="3" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBox x:Name="Input" Height="36" VerticalContentAlignment="Center" Margin="0,0,6,0" /><Button x:Name="Add" Grid.Column="1" Content=" Add" Width="82" Height="36" /><Button x:Name="Remove" Grid.Column="2" Content="− Remove" Width="96" Height="36" /></Grid>
     <TextBlock x:Name="Count" Grid.Row="4" Foreground="{StaticResource TextFaint}" FontSize="11" Margin="4,8,4,0" />
   </Grid>
 </Window>

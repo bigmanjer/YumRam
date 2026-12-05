@@ -54,27 +54,6 @@ Assert-That ($u -match "'Task' \{" -and $u -match 'Export-ScheduledTask' -and $u
 Assert-That (@(Get-YumRunEntries).Count -ge 0 -and @(Get-YumTaskLaunches | Where-Object { $_.TaskPath -like '\Microsoft\*' }).Count -eq 0) 'Windows'' own tasks are never considered.'
 $x=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Uninstaller.xaml')); $pg=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\UninstallerPage.ps1'))
 Assert-That ($x -match 'x:Name="FindOrphans"' -and $pg -match 'function Start-YumOrphanSearch' -and $pg -match 'files, ') 'The Uninstaller page has the leftover scan and shows file counts.'
-# Disk space (TreeSize-style): a known folder tree is measured exactly, biggest first, with types and ages.
-. (Join-Path $repoRoot 'Core\DiskSpace.ps1'); . (Join-Path $repoRoot 'UI\DiskSpacePage.ps1')
-$tree=Join-Path $env:TEMP ('yumds-'+[guid]::NewGuid().ToString('N'))
-try{
-    New-Item -ItemType Directory (Join-Path $tree 'big\deeper') -Force | Out-Null; New-Item -ItemType Directory (Join-Path $tree 'small') -Force | Out-Null
-    [IO.File]::WriteAllBytes((Join-Path $tree 'big\deeper\movie.mp4'),(New-Object byte[] 300000))
-    [IO.File]::WriteAllBytes((Join-Path $tree 'big\notes.txt'),(New-Object byte[] 1000))
-    [IO.File]::WriteAllBytes((Join-Path $tree 'small\a.zip'),(New-Object byte[] 5000))
-    $old=Join-Path $tree 'small\old.txt'; [IO.File]::WriteAllBytes($old,(New-Object byte[] 2000)); (Get-Item -LiteralPath $old).LastWriteTime=(Get-Date).AddYears(-3)
-    $scan=Start-YumDiskTreeScan -Path $tree; $t0=Get-Date
-    while(-not $scan.Finished -and ((Get-Date)-$t0).TotalSeconds -lt 30){ Start-Sleep -Milliseconds 50 }
-    Assert-That ([bool]$scan.Finished) 'The scan finishes.'
-    Assert-That ([int64]$scan.Root.Bytes -eq 308000 -and [int64]$scan.Root.Files -eq 4) ('Whole tree measured: '+$scan.Root.Bytes+' bytes, '+$scan.Root.Files+' files')
-    $big=$scan.Find((Join-Path $tree 'big')); Assert-That ($null -ne $big -and [int64]$big.Bytes -eq 301000) 'A folder''s size includes its subfolders.'
-    $list=@(Get-YumFolderListing -Node $scan.Root); Assert-That ($list.Count -eq 2 -and $list[0].Name -eq 'big' -and $list[0].Share -gt 90) 'Biggest first, with its share.'
-    Assert-That (@($scan.TopFiles())[0].Bytes -eq 300000) 'Biggest files list starts with the biggest.'
-    Assert-That (@(Get-YumTypeRows -Scan $scan)[0].Name -eq 'Videos') 'Kinds of files: videos lead.'
-    $ages=@(Get-YumAgeRows -Scan $scan); Assert-That ($ages.Count -eq 6 -and $ages[0].Bytes -eq 306000 -and $ages[4].Bytes -eq 2000) 'Age of files is bucketed by last change.'
-} finally { Remove-Item -LiteralPath $tree -Recurse -Force -ErrorAction SilentlyContinue }
-Assert-That ([bool](Test-YumDiskSpaceProtected -Path (Join-Path $env:windir 'System32')) -and [bool](Test-YumDiskSpaceProtected -Path 'D:\') -and [bool](Test-YumDiskSpaceProtected -Path $env:USERPROFILE)) 'Windows, drive roots and personal folders are never removed.'
-Assert-That (-not [bool](Test-YumDiskSpaceProtected -Path (Join-Path $env:TEMP 'something.iso'))) 'Ordinary files can be removed.'
 # Disk cleanup on every drive: Steam libraries (from Steam's own list) and chkdsk fragments; measuring reports progress.
 . (Join-Path $repoRoot 'Core\DiskCleanup.ps1')
 $cats=@(Get-YumDiskJunkCategories); Assert-That (@($cats | Where-Object Key -eq 'SteamLibraries').Count -eq 1 -and @($cats | Where-Object Key -eq 'DiskCheck').Count -eq 1) 'Every-drive categories exist.'
@@ -84,7 +63,7 @@ Assert-That (@(Get-YumDiskCheckFolders | Where-Object { [IO.Path]::GetFileName($
 $mp=[hashtable]::Synchronized(@{}); $mrows=@(Measure-YumDiskJunk -Progress $mp)
 Assert-That ($mrows.Count -eq $cats.Count -and [int]$mp['Done'] -eq $cats.Count -and [int]$mp['Total'] -eq $cats.Count) 'Measuring reports every category as done.'
 $dcx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\DiskCleanup.xaml'))
-Assert-That ($dcx -match 'x:Name="SumDrivesMore"' -and $dcx -match 'x:Name="UsageExplorer"') 'Disk cleanup shows other drives and opens Disk space.'
+Assert-That ($dcx -match 'x:Name="SumDrivesMore"' -and $dcx -match 'x:Name="UsageExplorer"') 'Disk cleanup shows other drives and opens File Explorer.'
 # BIOS: ASUS's newest BIOS for the model is compared with the PC's; an older BIOS gets ASUS's own updater link.
 . (Join-Path $repoRoot 'Core\DeviceUpdates.ps1')
 Assert-That ((Compare-YumBiosVersion 'FA706IC.500.TPMB' '302') -eq 1 -and (Compare-YumBiosVersion 'FA706IC.301' '302') -eq -1 -and (Compare-YumBiosVersion 'X505.302' '302') -eq 0 -and $null -eq (Compare-YumBiosVersion 'F.20' '302')) 'BIOS versions compare by number.'

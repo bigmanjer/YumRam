@@ -43,7 +43,7 @@ function Update-YumUpdatesList {
     $ui.UpdatePicked.Content=$(if($chosen.Count){'Update selected ({0})' -f $chosen.Count}else{'Update selected'}); $ui.UpdatePicked.IsEnabled=($chosen.Count -gt 0 -and -not [bool]$State['Busy'])
     $ui.PickAll.IsChecked=($pick.Count -gt 0 -and $chosen.Count -eq $pick.Count); $ui.PickAll.IsEnabled=($pick.Count -gt 0 -and -not [bool]$State['Busy'])
     if($null -ne $sel){ foreach($r in $rows){ if([string]$r.Name -eq [string]$sel.Name -and [string]$r.Area -eq [string]$sel.Area){ $ui.Items.SelectedItem=$r; break } } }
-    $ui.SumApps.Text=if($null -eq $State['AppsDone']){'checking…'}elseif(-not $State.AppsAvailable){'—'}else{('{0}' -f @($State.Apps | Where-Object { $_.Action -eq 'update' -and $_.StateText -ne 'Updated ✓' }).Count)}
+    $ui.SumApps.Text=if($null -eq $State['AppsDone']){'checking…'}elseif(-not $State.AppsAvailable){'—'}else{('{0}' -f @($State.Apps | Where-Object { $_.Action -eq 'update' -and $_.StateText -ne 'Updated ' }).Count)}
     $drv=@($State.Devices | Where-Object { $_.Area -eq 'Driver' -and $_.Action -eq 'wu' }).Count
     $fw=@($State.Devices | Where-Object { $_.Area -eq 'Firmware' -and $_.Action -eq 'wu' }).Count
     $bios=$State.Devices | Where-Object { $_.Area -eq 'Firmware' -and $_.Action -ne 'wu' } | Select-Object -First 1
@@ -135,7 +135,7 @@ function New-YumProgramRows {
 function Start-YumProgramUpdates {
     # 5.24.0: one or more winget updates, one after another, in the background. Then (1) the ones that failed for lack
     # of administrator rights are retried together behind ONE Windows permission prompt, and (2) the installed versions
-    # are read again - a row only says "Updated ✓" once winget confirms the new version (user: "wait for response
+    # are read again - a row only says "Updated " once winget confirms the new version (user: "wait for response
     # before confirming updates completion"). Failures say why, in plain words.
     param([hashtable]$State,[object[]]$Apps)
     $Apps=@($Apps | Where-Object { $null -ne $_ }); if(-not $Apps.Count){ return }
@@ -224,7 +224,7 @@ function Start-YumProgramUpdates {
                 $out=if($v){ Resolve-YumUpdateOutcome -Result $res1 -Id $id -OldVersion ([string]$r.Data.Version) -Fresh $fresh -Installed $now }elseif($res1.Ok){'Updated'}else{'Failed'}
                 switch($out){
                     'Updated' { $ok++; if($res1.Reboot){ $reboot=$true }
-                        $doneRows+=New-YumUpdateRow -Area 'Program' -Name $r.Data.Name -State 'Good' -StateText 'Updated ✓' -Text ('{0} -> {1}{2}' -f $r.Data.Version,$(if($now){$now}else{$r.Data.Available}),$(if($res1.Reboot){'  •  restart to finish'}else{''})) -Advice 'winget confirmed the new version is installed.' -Data $r.Data }
+                        $doneRows+=New-YumUpdateRow -Area 'Program' -Name $r.Data.Name -State 'Good' -StateText 'Updated ' -Text ('{0} -> {1}{2}' -f $r.Data.Version,$(if($now){$now}else{$r.Data.Available}),$(if($res1.Reboot){'  •  restart to finish'}else{''})) -Advice 'winget confirmed the new version is installed.' -Data $r.Data }
                     'NotChanged' { $failed+=$r.Data.Name; $c.Final[$id]=[pscustomobject]@{Ok=$false;Text='The installer ran, but the installed version did not change. This program updates itself: open it and use its own "check for updates", or get the new version from its website.'} }
                     'Removed' { $failed+=$r.Data.Name; $c.Final[$id]=[pscustomobject]@{Ok=$false;Text='The old version was removed but the new one did not install. Install it again from the program''s website (or winget install).'}
                         $doneRows+=New-YumUpdateRow -Area 'Program' -Name $r.Data.Name -State 'Bad' -StateText 'Not installed' -Text 'The update removed the old version and did not finish.' -Advice ([string]$c.Final[$id].Text) -Data $r.Data }

@@ -42,11 +42,11 @@ function Update-YumHealthView {
     if($null -ne $sel){ $pick=$rows | Where-Object { $_.Name -eq $sel.Name } | Select-Object -First 1; if($pick){ $ui.Items.SelectedItem=$pick } }
     if($null -eq $ui.Items.SelectedItem -and $rows.Count){ $ui.Items.SelectedIndex=0 }
     if([bool]$State['Busy']){ return }
-    if($null -eq $r){ $ui.Score.Text='--'; $ui.ScoreLabel.Text='not checked'; $ui.Status.Text='READY'; $ui.Detail.Text='Press Run health check.'; $ui.Bar.Value=0; $ui.Counts.Text=''; return }
-    $ui.Score.Text=[string]$r.Score; $ui.ScoreLabel.Text=[string]$r.Label.ToUpper()
+    if($null -eq $r){ $ui.Score.Text='--'; $ui.ScoreLabel.Text='not checked'; $ui.Status.Text='Ready'; $ui.Detail.Text='Press Run health check.'; $ui.Bar.Value=0; $ui.Counts.Text=''; return }
+    $ui.Score.Text=[string]$r.Score; $ui.ScoreLabel.Text=[string]$r.Label
     $col=if($r.Score -ge 90){'Success'}elseif($r.Score -ge 75){'Brand'}elseif($r.Score -ge 55){'Warning'}else{'Danger'}
     try{ $ui.Score.Foreground=$ui.Score.TryFindResource($col) }catch{}
-    $ui.Status.Text=$(if($r.Bad){'{0} THING{1} TO FIX' -f $r.Bad,$(if($r.Bad -eq 1){''}else{'S'})}elseif($r.Warning){'{0} THING{1} WORTH A LOOK' -f $r.Warning,$(if($r.Warning -eq 1){''}else{'S'})}else{'ALL GOOD'})
+    $ui.Status.Text=$(if($r.Bad){'{0} thing{1} to fix' -f $r.Bad,$(if($r.Bad -eq 1){''}else{'s'})}elseif($r.Warning){'{0} thing{1} worth a look' -f $r.Warning,$(if($r.Warning -eq 1){''}else{'s'})}else{'All good'})
     try{ $ui.Status.Foreground=$ui.Status.TryFindResource($(if($r.Bad){'Danger'}elseif($r.Warning){'Warning'}else{'Success'})) }catch{}
     $ui.Detail.Text=('Checked {0:g}. Click a line to see what it means and open the page that fixes it.' -f [datetime]$r.Checked)
     $ui.Counts.Text=('{0} to fix  •  {1} worth a look  •  {2} good' -f $r.Bad,$r.Warning,@($r.Items | Where-Object { $_.State -eq 'Good' }).Count)
@@ -71,7 +71,7 @@ function Start-YumHealthCheck {
     $ui=$State.Ui
     $pr=[hashtable]::Synchronized(@{Done=0;Total=0;Step='Starting…';Cancel=$false})
     $State.Busy=$true; $State.Progress=$pr; $State.Started=Get-Date
-    $ui.Reload.IsEnabled=$false; $ui.Status.Text='CHECKING YOUR PC'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}
+    $ui.Reload.IsEnabled=$false; $ui.Status.Text='Checking your PC'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}
     $ui.Bar.IsIndeterminate=$true; $ui.Detail.Text='Starting…'; $ui.Details.Text='Health check running…'
     $ps=[powershell]::Create()
     [void]$ps.AddScript({
@@ -94,7 +94,7 @@ function Start-YumHealthCheck {
         try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Health check failed' -Exception $_.Exception }catch{} }
         try{ $c.Ps.Dispose() }catch{}
         $st.Busy=$false; $st.Progress=$null; $ui.Reload.IsEnabled=$true
-        if($null -ne $res){ $st.Report=$res; try{ Save-YumHealthLast -Report $res }catch{}; $script:Yum['LastHealthLink']=[datetime]::MinValue; try{ Update-YumHealthLink }catch{} } else { $ui.Status.Text='NOT CHECKED'; $ui.Detail.Text='The health check stopped - see the log, then try again.' }
+        if($null -ne $res){ $st.Report=$res; try{ Save-YumHealthLast -Report $res }catch{}; $script:Yum['LastHealthLink']=[datetime]::MinValue; try{ Update-YumHealthLink }catch{} } else { $ui.Status.Text='Not checked'; $ui.Detail.Text='The health check stopped - see the log, then try again.' }
         Update-YumHealthView -State $st
         try{ if($null -ne $res){ Show-YumToast -Text ('Health score {0} - {1}' -f $res.Score,$res.Label) } }catch{}
     })
@@ -105,9 +105,9 @@ function Start-YumSpeedTest {
     # 5.24.0: RAM / CPU cache latency, RAM and graphics-link facts, OCCT - in the background, ~8 s.
     param([hashtable]$State)
     if([bool]$State['SpeedBusy']){ return }
-    $ui=$State.Ui; $State.SpeedBusy=$true; $ui.SpeedTest.IsEnabled=$false; $ui.SpeedTest.Content='⏳  Measuring…'
+    $ui=$State.Ui; $State.SpeedBusy=$true; $ui.SpeedTest.IsEnabled=$false; $ui.SpeedTest.Content='  Measuring…'
     $pr=[hashtable]::Synchronized(@{Done=0;Total=6;Step='Starting…'})
-    if(-not [bool]$State['Busy']){ $ui.Status.Text='MEASURING SPEED'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=5 }
+    if(-not [bool]$State['Busy']){ $ui.Status.Text='Measuring speed'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=5 }
     $ps=[powershell]::Create()
     [void]$ps.AddScript({ param([string]$Root,$Y,$P) foreach($m in 'Core\TypeCache.ps1','Core\Logging.ps1','Core\Benchmark.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; Get-YumSpeedReport -Progress $P }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($pr)
     $h=$ps.BeginInvoke()
@@ -118,7 +118,7 @@ function Start-YumSpeedTest {
         $s.Stop(); $res=$null
         try{ $res=$c.Ps.EndInvoke($c.Handle) | Select-Object -Last 1 }catch{ try{ Write-YumLogException -Context 'Speed test failed' -Exception $_.Exception }catch{} }
         try{ $c.Ps.Dispose() }catch{}
-        $st.SpeedBusy=$false; $ui.SpeedTest.IsEnabled=$true; $ui.SpeedTest.Content='⏱  Speed & latency test'
+        $st.SpeedBusy=$false; $ui.SpeedTest.IsEnabled=$true; $ui.SpeedTest.Content='  Speed & latency test'
         if($null -ne $res){ $st.SpeedRows=@($res.Items); $ui.Details.Text=('Speed test {0:T}: RAM {1:N0} ns • L1 {2:N1} • L2 {3:N1} • L3 {4:N0} ns' -f $res.Checked,$res.RamNs,$res.L1,$res.L2,$res.L3) } else { $ui.Details.Text='The speed test stopped - see the log.' }
         Update-YumHealthView -State $st
         try{ $first=@($st.SpeedRows)[0]; if($first){ $ui.Items.SelectedItem=$first; $ui.Items.ScrollIntoView($first) } }catch{}
@@ -134,7 +134,7 @@ function Start-YumStabilityRun {
     if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
     $ui=$State.Ui; $State.SpeedBusy=$true; $ui.SpeedTest.IsEnabled=$false; $ui.Reload.IsEnabled=$false
     $pr=[hashtable]::Synchronized(@{Done=0;Total=100;Step='Starting…';Cancel=$false})
-    $ui.Status.Text='STABILITY TEST RUNNING'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=2
+    $ui.Status.Text='Stability test running'; try{ $ui.Status.Foreground=$ui.Status.TryFindResource('Brand') }catch{}; $ui.Bar.IsIndeterminate=$false; $ui.Bar.Value=2
     $ps=[powershell]::Create()
     [void]$ps.AddScript({ param([string]$Root,$Y,$P) foreach($m in 'Core\TypeCache.ps1','Core\Logging.ps1','Core\LiveReadings.ps1','Core\Benchmark.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; Invoke-YumStabilityTest -Progress $P }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($pr)
     $h=$ps.BeginInvoke()
@@ -243,7 +243,7 @@ function Get-YumNavCounts {
     if($last){ try{ $c.Health=[int]$last.Bad }catch{}; try{ if($null -ne $last.PSObject.Properties['UpdatesCount']){ $c.Updates=[int]$last.UpdatesCount } }catch{}; try{ if($null -ne $last.PSObject.Properties['SecurityCount']){ $c.Security=[int]$last.SecurityCount } }catch{} }
     try{ $bg=$script:Yum['UpdatesBg']; if($bg -and [int]$bg.Count -ge 0 -and $null -eq $bg.Handle){ $c.Updates=[int]$bg.Count } }catch{}
     try{ $h=$script:Yum.Pages['Health']; if($h -and $h.Window.Tag -and $h.Window.Tag['Report']){ $c.Health=[int]$h.Window.Tag.Report.Bad } }catch{}
-    try{ $u=$script:Yum.Pages['Updates']; if($u -and $u.Window.Tag -and $null -ne $u.Window.Tag['AppsDone'] -and $null -ne $u.Window.Tag['DevicesDone']){ $st=$u.Window.Tag; $c.Updates=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and $_.Action -in 'update','wu' -and [string]$_.StateText -ne 'Updated ✓' }).Count } }catch{}
+    try{ $u=$script:Yum.Pages['Updates']; if($u -and $u.Window.Tag -and $null -ne $u.Window.Tag['AppsDone'] -and $null -ne $u.Window.Tag['DevicesDone']){ $st=$u.Window.Tag; $c.Updates=@(@($st.Apps)+@($st.Devices) | Where-Object { $null -ne $_ -and $_.Action -in 'update','wu' -and [string]$_.StateText -ne 'Updated ' }).Count } }catch{}
     try{ $s=$script:Yum.Pages['Security']; if($s -and $s.Window.Tag -and $null -ne $s.Window.Tag['ThreatDone'] -and @($s.Window.Tag.Checks).Count){ $st=$s.Window.Tag; $c.Security=@(@($st.Checks)+@($st.Threats)+@($st.Net) | Where-Object { $null -ne $_ -and $_.State -in 'Bad','Warning' }).Count+@($st.ClamFound).Count } }catch{}
     return $c
 }

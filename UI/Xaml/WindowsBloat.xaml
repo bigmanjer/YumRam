@@ -29,21 +29,20 @@
         <Border x:Name="AdminPill" Style="{StaticResource Pill}" Margin="0,0,10,0" VerticalAlignment="Center">
           <TextBlock x:Name="AdminText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Warning}"/>
         </Border>
-        <Button x:Name="Reload" Content="↻  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the app list and settings from Windows again."/>
+        <Button x:Name="Reload" Content="  Check again" Style="{StaticResource ScanButton}" ToolTip="Read the app list and settings from Windows again."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Windows bloat" Style="{StaticResource AppTitle}"/>
-        <TextBlock Text="Apps that came with Windows and Windows settings that show ads, tips and suggestions. Everything here can be undone: removed apps come back from the Microsoft Store, and settings go back exactly as they were. YUMRAM never touches the Store, Edge, Windows Update, Defender or services." Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"><Run Text="Our advice:  "/><Run Text="Remove / Turn off (recommended)" Foreground="{StaticResource Success}" FontWeight="SemiBold"/><Run Text=" almost nobody needs it  •  "/><Run Text="Your call" Foreground="{StaticResource Info}" FontWeight="SemiBold"/><Run Text=" keep it if you use it. Everything can be undone."/></TextBlock>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="Apps that came with Windows and Windows settings that show ads, tips and suggestions. Everything here can be undone: removed apps come back from the Microsoft Store, and settings go back exactly as they were. YUMRAM never touches the Store, Edge, Windows Update, Defender or services.&#10;&#10;Our advice:  Remove / Turn off (recommended) almost nobody needs it&#10;Your call keep it if you use it. Everything can be undone." ToolTipService.ShowDuration="60000"><Run Text="Preinstalled apps, ads and tips - everything can be undone."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
     <!-- Summary -->
     <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,-8,12">
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="PREINSTALLED APPS FOUND" Style="{StaticResource StatLabel}" Foreground="{StaticResource Brand}"/><TextBlock x:Name="SumApps" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="SAFE TO REMOVE" Style="{StaticResource StatLabel}" Foreground="{StaticResource Success}"/><TextBlock x:Name="SumSuggest" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="AD &amp; TIP SETTINGS STILL ON" Style="{StaticResource StatLabel}" Foreground="{StaticResource Pink}"/><TextBlock x:Name="SumSettings" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
-      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="REMOVED BY YUMRAM" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumRemoved" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Preinstalled apps found" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumApps" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Safe to remove" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumSuggest" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="AD &amp; TIP SETTINGS STILL ON" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumSettings" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,0"><StackPanel><TextBlock Text="Removed by YUMRAM" Style="{StaticResource StatLabel}"/><TextBlock x:Name="SumRemoved" Text="--" Style="{StaticResource StatValue}" FontSize="22"/></StackPanel></Border>
     </UniformGrid>
 
     <Grid Grid.Row="2">
@@ -56,7 +55,7 @@
           <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="14,10,10,6">
               <Button x:Name="RemoveSuggested" DockPanel.Dock="Right" Content="Remove all safe ones" Style="{StaticResource GhostButton}" Padding="10,3" ToolTip="Removes every app marked Remove, after you confirm the list."/>
-              <TextBlock Text="PREINSTALLED APPS" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
+              <TextBlock Text="Preinstalled apps" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
             </DockPanel>
             <ListView x:Name="Apps" BorderThickness="0" Background="Transparent" Margin="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListView.View><GridView>
@@ -82,7 +81,7 @@
           <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="14,10,10,6">
               <Button x:Name="ApplyRecommended" DockPanel.Dock="Right" Content="Turn off all recommended" Style="{StaticResource GhostButton}" Padding="10,3" ToolTip="Turns off every setting marked Recommended, after you confirm. Each can be undone."/>
-              <TextBlock Text="WINDOWS ADS, TIPS AND SUGGESTIONS" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
+              <TextBlock Text="Windows ads, tips and suggestions" Style="{StaticResource StatLabel}" VerticalAlignment="Center"/>
             </DockPanel>
             <ListView x:Name="Settings" BorderThickness="0" Background="Transparent" Margin="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListView.View><GridView>
@@ -111,20 +110,20 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="WHAT IS IT?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="What is it?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click an app or a setting" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainSub" Text="" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
             <TextBlock x:Name="ExplainWhy" Text="Pick an app to see what it is and whether it is safe to remove, or a setting to see what turning it off does." Style="{StaticResource Answer}" Margin="0,10,0,0"/>
             <StackPanel x:Name="ExplainBody" Visibility="Collapsed">
-              <TextBlock Text="WHAT HAPPENS?" Style="{StaticResource Question}"/>
+              <TextBlock Text="What happens?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainEffect" Style="{StaticResource Answer}"/>
-              <TextBlock Text="CAN I UNDO IT?" Style="{StaticResource Question}"/>
+              <TextBlock Text="Can I undo it?" Style="{StaticResource Question}"/>
               <TextBlock x:Name="ExplainUndo" Style="{StaticResource Answer}"/>
               <CheckBox x:Name="ForNewUsers" Content="Also for new user accounts (administrator)" Margin="0,14,0,0" Foreground="{StaticResource Text}" ToolTip="Also removes the copy Windows keeps for setting up new user accounts. Needs YUMRAM to run as administrator."/>
               <Button x:Name="Act" Content="Remove" Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" MinHeight="38"/>
               <Button x:Name="Undo" Content="Undo" Margin="0,8,0,0" Visibility="Collapsed"/>
             </StackPanel>
-            <TextBlock Text="REMOVED BY YUMRAM" Style="{StaticResource Question}" Margin="0,22,0,2"/>
+            <TextBlock Text="Removed by YUMRAM" Style="{StaticResource Question}" Margin="0,22,0,2"/>
             <ListBox x:Name="History" MaxHeight="160" Background="Transparent" BorderThickness="0" DisplayMemberPath="Label"/>
             <Button x:Name="GetBack" Content="Get it back (Microsoft Store)" Style="{StaticResource GhostButton}" Margin="0,6,0,0" IsEnabled="False" ToolTip="Opens the Microsoft Store page of the app selected above so you can install it again."/>
           </StackPanel>

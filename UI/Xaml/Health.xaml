@@ -16,14 +16,13 @@
     <DockPanel Margin="0,0,0,12">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
         <Button x:Name="ViewMode" Content="Detailed view" Style="{StaticResource GhostButton}" Margin="0,0,10,0" VerticalAlignment="Center" ToolTip="Simple view: only what needs you, in plain words. Detailed view: every check with all the numbers. Applies to Health check and Security."/>
-        <Button x:Name="SpeedTest" Content="⏱  Speed &amp; latency test" Style="{StaticResource GhostButton}" Margin="0,0,10,0" VerticalAlignment="Center"
+        <Button x:Name="SpeedTest" Content="  Speed &amp; latency test" Style="{StaticResource GhostButton}" Margin="0,0,10,0" VerticalAlignment="Center"
                 ToolTip="About 8 seconds: measures RAM and CPU cache latency, reads the RAM type, speed and channels and the graphics card's PCIe link, and offers OCCT for a full stress test. Read-only."/>
-        <Button x:Name="Reload" Content="✚  Run health check" Style="{StaticResource ScanButton}" ToolTip="Check security, updates, drivers, junk, free space, startup, bloat and more in one go (about 20 seconds)."/>
+        <Button x:Name="Reload" Content="  Run health check" Style="{StaticResource ScanButton}" ToolTip="Check security, updates, drivers, junk, free space, startup, bloat and more in one go (about 20 seconds)."/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Health check" Style="{StaticResource AppTitle}"/>
-        <TextBlock Style="{StaticResource Caption}" MaxWidth="820" HorizontalAlignment="Left"
-                   Text="Everything YUMRAM checks, in one list with one score: protection, threats, program and driver updates, junk, free space, startup apps, Windows bloat and more. It only looks - each line opens the page that fixes it."/>
+        <TextBlock Style="{StaticResource Caption}" MaxWidth="820" HorizontalAlignment="Left" ToolTip="Everything YUMRAM checks, in one list with one score: protection, threats, program and driver updates, junk, free space, startup apps, Windows bloat and more. It only looks - each line opens the page that fixes it." ToolTipService.ShowDuration="60000"><Run Text="Everything YUMRAM checks, in one list with one score."/><Run Text="  &#xE946;" FontSize="11"/></TextBlock>
       </StackPanel>
     </DockPanel>
 
@@ -38,7 +37,7 @@
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
           <DockPanel>
             <TextBlock x:Name="Counts" DockPanel.Dock="Right" Text="" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="Status" Text="READY" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Success}"/>
+            <TextBlock x:Name="Status" Text="Ready" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Success}"/>
           </DockPanel>
           <TextBlock x:Name="Detail" Text="Press Run health check." Style="{StaticResource Caption}" Margin="0,4,0,0"/>
           <ProgressBar x:Name="Bar" Margin="0,10,0,0" Maximum="100" Value="0"/>
@@ -76,10 +75,10 @@
       <Border Grid.Column="1" Style="{StaticResource Card}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="WHAT IS IT?" Style="{StaticResource StatLabel}"/>
+            <TextBlock Text="What is it?" Style="{StaticResource StatLabel}"/>
             <TextBlock x:Name="ExplainTitle" Text="Click a line" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Brand}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="ExplainText" Style="{StaticResource Answer}" Margin="0,10,0,0" Text="Pick a line to read what it means and where to fix it."/>
-            <TextBlock x:Name="ExplainAdviceLabel" Text="WHAT SHOULD I DO?" Style="{StaticResource Question}" Visibility="Collapsed"/>
+            <TextBlock x:Name="ExplainAdviceLabel" Text="What should I do?" Style="{StaticResource Question}" Visibility="Collapsed"/>
             <TextBlock x:Name="ExplainAdvice" Style="{StaticResource Answer}"/>
             <Button x:Name="Act" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Visibility="Collapsed"/>
             <Button x:Name="Known" Margin="0,8,0,0" Visibility="Collapsed" ToolTip="For a problem you cannot fix right now (a worn battery): it stays in the list as a known problem but no longer lowers the health score. Press again to count it."/>

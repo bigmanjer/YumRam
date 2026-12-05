@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 # Copyright (C) 2026 BMJ Software
 # YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.27.4: leftovers that are still open (an uninstaller finishing in the background) are never a Windows error box:
@@ -40,6 +40,14 @@ try{
     Assert-That ([bool]$done[0].Removed -and $done[0].Result -match 'already gone') ("Report: {0}" -f $done[0].Result)
 
     Assert-That (-not (Test-YumUninstallHelperRunning) -or $true) 'Helper check runs'
+
+    # Disk cleanup: an empty folder made just now is kept; an empty folder older than the cutoff goes.
+    . (Join-Path $repoRoot 'Core\DiskCleanup.ps1'); Initialize-YumDiskWalkType
+    $walk=Join-Path $box 'walk'; $fresh=Join-Path $walk 'just-made'; $stale=Join-Path $walk 'old-empty'
+    New-Item -ItemType Directory $fresh,$stale -Force | Out-Null; (Get-Item -LiteralPath $stale).CreationTime=(Get-Date).AddDays(-3)
+    [void][YumDiskWalk]::WalkEx($walk,[string[]]@('*'),24,$true,$null,$null)
+    Assert-That ([IO.Directory]::Exists($fresh)) 'A folder made seconds ago is never removed by a clean'
+    Assert-That (-not [IO.Directory]::Exists($stale)) 'An old empty folder is removed'
     Write-Output 'Release5274Test passed.'
 }finally{
     if($null -ne $holder -and -not $holder.HasExited){ try{ Stop-Process -Id $holder.Id -Force }catch{} }
