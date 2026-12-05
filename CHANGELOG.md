@@ -1,5 +1,32 @@
 # Changelog
 
+# YUMRAM 5.27.3 — Disk space explorer, leftovers of removed programs, every drive
+
+- **Disk space** (user: "a better way to view files, like Windows Explorer"; "investigate TreeSize"): a new page that
+  works like TreeSize / WizTree. A multi-threaded measuring engine (`Core/DiskSpace.ps1`, FindFirstFileEx with large
+  fetch) fills a folder tree as it goes (C: with 250 GB in about 25 s). Click through folders Explorer-style with Back
+  / Up / address bar, biggest first, share bars, file counts and last change; also Biggest files, Kinds of files and
+  Age of files. Every drive is listed. Removing moves items to the Recycle Bin after a confirmation. Windows,
+  drive roots and your main personal folders can never be removed from here.
+- **Leftovers of removed programs** (user: "show additional deleted files like IObit Uninstaller"): Uninstall programs
+  finds what earlier uninstalls left behind. That covers program and settings folders nothing installed, running or
+  registered uses, broken shortcuts, and scheduled tasks and start-with-Windows entries whose program is gone.
+  Folders show their file count and size. Only safe items are ticked: empty program folders and entries pointing to
+  missing files. Tasks and entries are backed up (.xml / .reg) before removal. Program leftovers also include tasks and
+  startup entries now.
+- **Disk cleanup on every drive** (user: "disk cleanup for more than one drive"): new categories for Steam libraries
+  on any drive (shader caches and temp, found from Steam's own library list) and for chkdsk's FOUND.000 fragments on
+  every drive. The free-space card lists the other drives, and *Every drive, Explorer-style* opens Disk space.
+- **Loading bars** (user: "loading bar on Disk cleanup … swap the one for the Uninstall page"): Disk cleanup shows
+  its progress strip while measuring (category, n of n, found so far). Uninstall programs got the same strip, with
+  real steps for the leftover search and a moving band while a program's own uninstaller runs. Uninstall's
+  description now uses the full width.
+- **First-run Intelligence offer** (user: "a notification if the user has never used it, to go to the Intelligence
+  centre and run it"): a banner on Overview with *Run Intelligence scan* (one click opens it and starts the scan) and
+  *Not now*. It is never auto-run, because the scan researches unknown items online. It is hidden for good after
+  the first scan.
+- **Donate link** moved to donatr.ee/bmjsoftware (old links are rewritten).
+
 # YUMRAM 5.27.2 — YUMRAM's own threat database, Scan with YUMRAM
 
 - **YUMRAM threat database** (user: "why don't we create our own base from these open sources"): extra malware rules
