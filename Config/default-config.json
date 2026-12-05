@@ -344,6 +344,7 @@
   "ProcessCpuSampleIntervalSeconds": 1.0,
   "IntelligenceResearchEnabled": true,
   "IntelligenceIntroDone": false,
+  "Theme": "Dark",
   "EnableOnlineResearch": true,
   "ShowTrayIcon": true,
   "MinimizeToTray": true,

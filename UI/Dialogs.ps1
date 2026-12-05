@@ -747,6 +747,22 @@ function Show-YumSettings {
         # user approves services; show it only when there is something to stop.
         try{ if(@($cfg.OptionalServices).Count -eq 0 -and $null -ne $ui.EnableOptionalServices){$ui.EnableOptionalServices.Visibility='Collapsed'} }catch{}
         $ui.Close.Add_Click({param($sender,$e)$sender.Tag.Window.Close()})
+        # 5.28: Appearance - theme cards. Picking one saves it at once; it is used from the next start (Restart now).
+        try{
+            $tl=$window.FindName('ThemeList'); $tn=$window.FindName('ThemeNote'); $tr=$window.FindName('ThemeRestart')
+            $cards=@(Get-YumThemeCards); $tl.ItemsSource=$cards
+            $cur=$cards | Where-Object Current | Select-Object -First 1; if($cur){ $tl.SelectedItem=$cur }
+            $tn.Text=('In use: {0}.' -f $(if($cur){$cur.Label}else{'Dark'}))
+            $tl.Tag=@{Note=$tn;Restart=$tr;Running=[string]$script:YumThemeName}
+            $tl.Add_SelectionChanged({param($s,$e) try{
+                $it=$s.SelectedItem; if($null -eq $it){ return }
+                Update-YumConfigValue -Name Theme -Value ([string]$it.Name)
+                $same=([string]$it.Name -eq [string]$s.Tag.Running)
+                $s.Tag.Note.Text=$(if($same){'In use: {0}.' -f $it.Label}else{'{0} is saved - it is used the next time YUMRAM starts.' -f $it.Label})
+                $s.Tag.Restart.Visibility=$(if($same){'Collapsed'}else{'Visible'})
+            }catch{ Write-YumLogException -Context 'Theme choice failed' -Exception $_.Exception } })
+            $tr.Add_Click({param($s,$e) try{ [void](Restart-YumApp) }catch{} })
+        }catch{ Write-YumLogException -Context 'Appearance tab failed' -Exception $_.Exception }
         $loadDefaults={param($u)
             $d=@{MinimumAvailable='4.0';CleanupTarget='4.0';Hysteresis='0.3';CleanInterval='15';ProcessCooldown='60';TelemetryInterval='0.5';GpuInterval='5';GameInterval='2';SafePressure='92';BalancedPressure='85';AggressivePressure='78';SafePass='6';BalancedPass='10';AggressivePass='16';ScannerMaxItems='80'}
             foreach($k in $d.Keys){$u.$k.Text=$d[$k]};$modeItems=@($u.Mode.Items);for($i=0;$i -lt $modeItems.Count;$i++){if([string]$modeItems[$i].Tag -eq 'Balanced'){$u.Mode.SelectedIndex=$i;break}};$u.GamePriority.SelectedIndex=0;$u.AutoDetectGames.IsChecked=$true;$u.ProtectGame.IsChecked=$true;$u.AutoCleanOnGameStart.IsChecked=$false;$u.EnableOptionalBackground.IsChecked=$true;$u.EnableOptionalServices.IsChecked=$false;$u.StartMonitoringAutomatically.IsChecked=$false;$u.EnableSystemScanner.IsChecked=$true;$u.EnableOnlineResearch.IsChecked=$true;try{$u.CpuCareAdaptive.IsChecked=$true;$u.CommunityShareEnabled.IsChecked=$false;$u.CommunityUseShared.IsChecked=$true}catch{};$u.ShowTrayIcon.IsChecked=$true;$u.MinimizeToTray.IsChecked=$true;if($null -ne $u.CloseToBackground){$u.CloseToBackground.IsChecked=$true};if($null -ne $u.MiniBarOnMinimize){$u.MiniBarOnMinimize.IsChecked=$false};if($null -ne $u.UpdateCheckEnabled){$u.UpdateCheckEnabled.IsChecked=$true};if($null -ne $u.UpdateAutoInstall){$u.UpdateAutoInstall.IsChecked=$true};if($null -ne $u.GlobalHotkeyEnabled){$u.GlobalHotkeyEnabled.IsChecked=$true;$u.GlobalHotkey.Text='Ctrl+Alt+R'};if($null -ne $u.CpuBalanceEnabled){$u.CpuBalanceEnabled.IsChecked=$true;$u.CpuSystemPercent.Text='70';$u.CpuProcessPercent.Text='10';$u.CpuExclusions.Text='';if($null -ne $u.CpuCareLevel){$u.CpuCareLevel.SelectedIndex=1;$u.CpuCareStrongOnBattery.IsChecked=$true}};$u.Validation.Foreground=Get-YumBrush '#FDE68A';$u.Validation.Text='Defaults loaded. Click Apply to save.'

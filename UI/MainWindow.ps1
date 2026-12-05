@@ -13,7 +13,8 @@ function Initialize-YumTheme {
     if(-not(Test-Path -LiteralPath $themePath)){return}
     $app=[System.Windows.Application]::Current
     if($null -eq $app){$app=New-Object System.Windows.Application;$app.ShutdownMode=[System.Windows.ShutdownMode]::OnExplicitShutdown}
-    $theme=[Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText($themePath,[System.Text.UTF8Encoding]::new($false,$true)))
+    $themeText=[IO.File]::ReadAllText($themePath,[System.Text.UTF8Encoding]::new($false,$true)); try{ $themeText=Convert-YumThemeText $themeText }catch{}   # 5.28: themes
+    $theme=[Windows.Markup.XamlReader]::Parse($themeText)
     $app.Resources.MergedDictionaries.Add($theme)
     $script:YumThemeLoaded=$true
 }
@@ -26,7 +27,9 @@ function Read-YumXamlText {
     }
     try { Initialize-YumTheme } catch { try { Write-YumLogException -Context 'Theme load failed; using window styles' -Exception $_.Exception } catch {} }
     $utf8 = [System.Text.UTF8Encoding]::new($false,$true)
-    return [System.IO.File]::ReadAllText($Path, $utf8)
+    $text=[System.IO.File]::ReadAllText($Path, $utf8)
+    try{ $text=Convert-YumThemeText $text }catch{}   # 5.28: the chosen theme's colours
+    return $text
 }
 function Test-YumAdministrator {
     try{$id=[Security.Principal.WindowsIdentity]::GetCurrent();$p=New-Object Security.Principal.WindowsPrincipal($id);return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)}catch{return $false}
@@ -58,7 +61,7 @@ function Start-YumElevated {
         return $false
     }
 }
-function Get-YumBrush {param([string]$Hex) if($script:Yum.BrushCache.Contains($Hex)){return $script:Yum.BrushCache[$Hex]} $b=New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.ColorConverter]::ConvertFromString($Hex));try{$b.Freeze()}catch{};$script:Yum.BrushCache[$Hex]=$b;return $b}
+function Get-YumBrush {param([string]$Hex) try{ $Hex=Convert-YumThemeHex $Hex }catch{}; if($script:Yum.BrushCache.Contains($Hex)){return $script:Yum.BrushCache[$Hex]} $b=New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.ColorConverter]::ConvertFromString($Hex));try{$b.Freeze()}catch{};$script:Yum.BrushCache[$Hex]=$b;return $b}
 function Set-YumFooter {param([string]$Text) try{$script:Yum.Ui.Footer.Text=$Text}catch{}}
 function Show-YumToast {
     # 5.14: a clear confirmation that a change was applied (the footer line alone was easy to miss).

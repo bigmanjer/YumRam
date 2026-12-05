@@ -1,0 +1,24 @@
+﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+# 5.28: themes - every theme defines every colour role, colours map with alpha kept, Classic changes nothing,
+# and every XAML file still parses after mapping.
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$repoRoot=Split-Path -Parent $PSScriptRoot
+function Assert-That([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
+. (Join-Path $repoRoot 'App\Bootstrap.ps1'); Initialize-YumConfig
+foreach($t in Get-YumThemeList){
+    $r=Get-YumThemeRoles -Name $t.Name
+    foreach($k in $script:YumThemeBase.Keys){ Assert-That ([string]$r[$k] -match '^[0-9A-Fa-f]{6}$') ("{0}: role {1} missing" -f $t.Name,$k) }
+}
+[void](Initialize-YumThemeMap -Name 'Classic'); Assert-That ($script:YumThemeMap.Count -eq 0) 'Classic purple changes nothing.'
+[void](Initialize-YumThemeMap -Name 'Light')
+Assert-That ((Convert-YumThemeHex '#110A17') -eq '#F4F4F7' -and (Convert-YumThemeHex '#1AA855F7') -like '#1A*' -and (Convert-YumThemeHex '#1AA855F7') -ne '#1AA855F7' -and (Convert-YumThemeHex '#FFFFFF') -eq '#FFFFFF') 'Colours map, alpha is kept, white text on buttons stays white.'
+Assert-That ([bool]$script:YumThemeIsLight) 'Light is light.'
+foreach($name in 'Light','Dark','Midnight','Oled','Forest','System'){
+    [void](Initialize-YumThemeMap -Name $name)
+    foreach($f in Get-ChildItem (Join-Path $repoRoot 'UI\Xaml') -Filter *.xaml){ $x=Convert-YumThemeText ([IO.File]::ReadAllText($f.FullName)); try{ [xml]$null=$x }catch{ throw ("{0} breaks in {1}: {2}" -f $f.Name,$name,$_.Exception.Message) } }
+}
+Assert-That (@(Get-YumThemeCards).Count -eq @(Get-YumThemeList).Count) 'Settings shows a card for every theme.'
+Write-Host ('ThemeTest passed ({0} themes, every XAML file maps cleanly).' -f @(Get-YumThemeList).Count)

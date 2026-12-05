@@ -18,6 +18,44 @@
     </StackPanel>
 
     <TabControl Grid.Row="1">
+      <!-- ============ Appearance (5.28: themes) ============ -->
+      <TabItem Header="Appearance">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <Border Style="{StaticResource Card}" Margin="0,4,4,4"><StackPanel>
+            <TextBlock Text="Theme" Style="{StaticResource RowLabel}"/>
+            <TextBlock Text="Pick how YUMRAM looks. The new theme is used the next time YUMRAM starts - Restart now applies it straight away." Style="{StaticResource RowHint}" Margin="0,2,0,10"/>
+            <ListBox x:Name="ThemeList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="250" Margin="0,0,10,10" CornerRadius="8" BorderThickness="1" BorderBrush="{Binding SwLine}" Background="{Binding SwBg}" Padding="10">
+                    <StackPanel>
+                      <Border CornerRadius="6" Background="{Binding SwSurface}" Padding="8" Height="66">
+                        <StackPanel>
+                          <Border Height="6" Width="90" HorizontalAlignment="Left" CornerRadius="3" Background="{Binding SwText}"/>
+                          <Border Height="5" Width="140" HorizontalAlignment="Left" CornerRadius="3" Background="{Binding SwMuted}" Margin="0,6,0,0"/>
+                          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Border Height="16" Width="58" CornerRadius="4" Background="{Binding SwAccent}"/>
+                            <Border Height="8" Width="8" CornerRadius="4" Background="{Binding SwSuccess}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                            <Border Height="8" Width="8" CornerRadius="4" Background="{Binding SwWarning}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Text="{Binding Label}" Foreground="{Binding SwText}" FontWeight="SemiBold" Margin="2,8,0,0"/>
+                      <TextBlock Text="{Binding Text}" Foreground="{Binding SwMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="2,2,0,0" Height="32"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <DockPanel Margin="0,6,0,0">
+              <Button x:Name="ThemeRestart" DockPanel.Dock="Right" Content="Restart now" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" MinWidth="130"/>
+              <TextBlock x:Name="ThemeNote" Text="" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+          </StackPanel></Border>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- ============ General ============ -->
       <TabItem Header="General">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
