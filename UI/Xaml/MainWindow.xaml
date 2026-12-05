@@ -21,8 +21,8 @@
       <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Padding" Value="14,10"/>
-      <Setter Property="Margin" Value="0,2"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="Margin" Value="0,1"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -30,8 +30,9 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent"/>
-              <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,9" CornerRadius="2" Background="{StaticResource Accent}" Visibility="Collapsed"/>
+              <!-- 5.27.4: Fluent NavigationView item - 4 px corners, a 3x16 accent pill on the selected page -->
+              <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="4" BorderThickness="1" BorderBrush="Transparent"/>
+              <Border x:Name="Bar" Width="3" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="1.5" Background="{StaticResource Accent}" Visibility="Collapsed"/>
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
@@ -53,6 +54,24 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- 5.27.4: line icons from Windows' own icon font (Segoe Fluent Icons; Segoe MDL2 Assets on Windows 10) instead of emoji -->
+    <Style x:Key="NavGlyph" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Width" Value="20"/>
+      <Setter Property="TextAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="NavLabel" TargetType="TextBlock">
+      <Setter Property="Margin" Value="12,0,0,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="NavGroup" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource TextFaint}"/>
+      <Setter Property="Margin" Value="12,10,0,3"/>
+    </Style>
   </Window.Resources>
 
   <Grid>
@@ -66,9 +85,9 @@
       <DockPanel Margin="10,12,10,12">
         <!-- Brand + collapse -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-          <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Content="☰" Style="{StaticResource NavButton}" Padding="12,8" Margin="0" ToolTip="Show or hide page names" AutomationProperties.Name="Toggle sidebar"/>
+          <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Content="&#xE700;" FontFamily="{StaticResource IconFont}" FontSize="16" Style="{StaticResource NavButton}" Padding="12,9" Margin="0" ToolTip="Show or hide page names" AutomationProperties.Name="Toggle sidebar"/>
           <StackPanel x:Name="SideBrand" VerticalAlignment="Center" Margin="6,0,0,0">
-            <TextBlock Text="YUMRAM" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Brand}"/>
+            <TextBlock Text="YUMRAM" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
             <TextBlock x:Name="SideVersion" Text="memory care" Style="{StaticResource Caption}"/>
           </StackPanel>
         </DockPanel>
@@ -96,56 +115,58 @@
           </Border>
           <TextBlock x:Name="SideRamCompact" Text="--%" HorizontalAlignment="Center" FontWeight="SemiBold" Margin="0,0,0,10" Visibility="Collapsed" ToolTip="RAM in use"/>
           <Button x:Name="Settings" Style="{StaticResource NavButton}" ToolTip="Settings (Ctrl+6)" AutomationProperties.Name="Settings">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="24" TextAlignment="Center"/><TextBlock Text="Settings" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Settings" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
           <Button x:Name="About" Style="{StaticResource NavButton}" ToolTip="About YUMRAM (Ctrl+7)" AutomationProperties.Name="About">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="ⓘ" Width="24" TextAlignment="Center"/><TextBlock Text="About" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" Style="{StaticResource NavGlyph}"/><TextBlock Text="About" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
         </StackPanel>
 
         <!-- Pages -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel>
-          <!-- 5.21.2: pages grouped like Windows 11's own navigation; count badges like CCleaner's menu -->
-          <TextBlock x:Name="NavHeadMonitor" Text="MONITOR" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,2,0,4"/>
+          <!-- 5.27.4: grouped by job (Home, Performance, Storage, Protection, Insight), like Windows 11 Settings and PC Manager.
+               Children[0] of each button is the icon, Children[1] the page name (UI\Shell.ps1 relies on that). -->
+          <TextBlock x:Name="NavHeadHome" Text="Home" Style="{StaticResource NavGroup}" Margin="12,2,0,4"/>
           <Button x:Name="NavOverview" Style="{StaticResource NavButton}" ToolTip="Overview: live RAM and CPU, goal and one-click reclaim (Ctrl+1)" AutomationProperties.Name="Overview">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🏠" Width="24" TextAlignment="Center"/><TextBlock Text="Overview" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Overview" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
           <Button x:Name="Health" Style="{StaticResource NavButton}" ToolTip="One-click health check: protection, updates, drivers, junk, free space, startup and bloat in one list with a score." AutomationProperties.Name="Health check">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="✚" Width="24" TextAlignment="Center"/><TextBlock Text="Health check" Margin="10,0,0,0"/><Border x:Name="BadgeHealth" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeHealthText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE95E;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Health check" Style="{StaticResource NavLabel}"/><Border x:Name="BadgeHealth" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeHealthText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
           </Button>
+          <TextBlock x:Name="NavHeadPerf" Text="Performance" Style="{StaticResource NavGroup}"/>
           <Button x:Name="Processes" Style="{StaticResource NavButton}" ToolTip="Every program using memory or CPU, explained in plain words. Updates live. (Ctrl+2)" AutomationProperties.Name="What's running">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="📊" Width="24" TextAlignment="Center"/><TextBlock Text="What's running" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource NavGlyph}"/><TextBlock Text="What's running" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
           <Button x:Name="ReclaimCenter" Style="{StaticResource NavButton}" ToolTip="Run a reclaim and see exactly what was trimmed and what Windows returned. (Ctrl+3)" AutomationProperties.Name="Reclaim Center">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="♻" Width="24" TextAlignment="Center"/><TextBlock Text="Reclaim Center" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEC4A;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Reclaim center" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
-          <TextBlock x:Name="NavHeadClean" Text="CLEAN UP" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
+          <Button x:Name="Startup" Style="{StaticResource NavButton}" ToolTip="Programs that start with Windows: see what they cost in RAM and turn them off safely. (Ctrl+4)" AutomationProperties.Name="Startup apps">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7E8;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Startup apps" Style="{StaticResource NavLabel}"/></StackPanel>
+          </Button>
+          <TextBlock x:Name="NavHeadStorage" Text="Storage" Style="{StaticResource NavGroup}"/>
           <Button x:Name="DiskCleanup" Style="{StaticResource NavButton}" ToolTip="Free disk space: caches and leftovers that rebuild themselves, and what is using your disk. Never your files. (Ctrl+9)" AutomationProperties.Name="Disk cleanup">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="💽" Width="24" TextAlignment="Center"/><TextBlock Text="Disk cleanup" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA99;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Disk cleanup" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
           <Button x:Name="DiskSpace" Style="{StaticResource NavButton}" ToolTip="See what fills every drive, like TreeSize: a folder tree with sizes and an Explorer-style list, biggest first." AutomationProperties.Name="Disk space">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="📊" Width="24" TextAlignment="Center"/><TextBlock Text="Disk space" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Disk space" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
           <Button x:Name="Uninstaller" Style="{StaticResource NavButton}" ToolTip="Uninstall programs and Store apps, then clean up what they leave behind (Recycle Bin and registry backup, so nothing is lost for good). (Ctrl+0)" AutomationProperties.Name="Uninstall programs">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="🗑" Width="24" TextAlignment="Center"/><TextBlock Text="Uninstall programs" Margin="10,0,0,0"/></StackPanel>
-            </Button>
-          <Button x:Name="Startup" Style="{StaticResource NavButton}" ToolTip="Programs that start with Windows: see what they cost in RAM and turn them off safely. (Ctrl+4)" AutomationProperties.Name="Startup apps">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🚀" Width="24" TextAlignment="Center"/><TextBlock Text="Startup apps" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Uninstall programs" Style="{StaticResource NavLabel}"/></StackPanel>
+          </Button>
+          <TextBlock x:Name="NavHeadProtect" Text="Protection" Style="{StaticResource NavGroup}"/>
+          <Button x:Name="Security" Style="{StaticResource NavButton}" ToolTip="Is this PC protected? Any antivirus and VPN, a threat check of the places malware hides, and apps with updates waiting." AutomationProperties.Name="Security">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA18;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Security" Style="{StaticResource NavLabel}"/><Border x:Name="BadgeSecurity" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeSecurityText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
+          </Button>
+          <Button x:Name="Updates" Style="{StaticResource NavButton}" ToolTip="Programs, drivers and firmware with a newer version - update them from one list." AutomationProperties.Name="Updates">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Updates" Style="{StaticResource NavLabel}"/><Border x:Name="BadgeUpdates" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeUpdatesText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
           </Button>
           <Button x:Name="WindowsBloat" Style="{StaticResource NavButton}" ToolTip="Preinstalled Windows apps and ad, tip and suggestion settings - removed or turned off reversibly. (Ctrl+8)" AutomationProperties.Name="Windows bloat">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🧹" Width="24" TextAlignment="Center"/><TextBlock Text="Windows bloat" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xECA5;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Windows bloat" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
-          <TextBlock x:Name="NavHeadProtect" Text="PROTECT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
-          <Button x:Name="Security" Style="{StaticResource NavButton}" ToolTip="Is this PC protected? Any antivirus and VPN, a threat check of the places malware hides, and apps with updates waiting." AutomationProperties.Name="Security">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="🛡" Width="24" TextAlignment="Center"/><TextBlock Text="Security" Margin="10,0,0,0"/><Border x:Name="BadgeSecurity" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeSecurityText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
-            </Button>
-          <Button x:Name="Updates" Style="{StaticResource NavButton}" ToolTip="Programs, drivers and firmware with a newer version - update them from one list." AutomationProperties.Name="Updates">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="🔄" Width="24" TextAlignment="Center"/><TextBlock Text="Updates" Margin="10,0,0,0"/><Border x:Name="BadgeUpdates" Visibility="Collapsed" Margin="8,0,0,0" Padding="6,1" CornerRadius="8" Background="{StaticResource Accent}" VerticalAlignment="Center"><TextBlock x:Name="BadgeUpdatesText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="White"/></Border></StackPanel>
-            </Button>
-          <TextBlock x:Name="NavHeadKnow" Text="KNOW YOUR PC" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextFaint}" Margin="14,12,0,4"/>
+          <TextBlock x:Name="NavHeadKnow" Text="Insight" Style="{StaticResource NavGroup}"/>
           <Button x:Name="Intelligence" Style="{StaticResource NavButton}" ToolTip="Identify every program, service and app; unknown items are researched automatically. (Ctrl+5)" AutomationProperties.Name="Intelligence">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="🧠" Width="24" TextAlignment="Center"/><TextBlock Text="Intelligence" Margin="10,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEA80;" Style="{StaticResource NavGlyph}"/><TextBlock Text="Intelligence" Style="{StaticResource NavLabel}"/></StackPanel>
           </Button>
         </StackPanel>
         </ScrollViewer>
@@ -177,11 +198,11 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,14" LastChildFill="False">
           <StackPanel DockPanel.Dock="Left">
             <TextBlock Text="Overview" Style="{StaticResource AppTitle}"/>
-            <TextBlock Text="What your PC is doing right now (top), what happened (left) and what you can do (right)." Style="{StaticResource Caption}"/>
+            <TextBlock Text="Live memory and CPU, what happened and what you can do." Style="{StaticResource Caption}"/>
           </StackPanel>
           <!-- 5.21.1: last health check score; click opens the Health check page -->
-          <Button x:Name="HealthLink" DockPanel.Dock="Right" Content="✚ Run a health check ›" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom" ToolTip="Open the Health check: one score from every check YUMRAM has."/>
-          <Button x:Name="MiniBarButton" DockPanel.Dock="Right" Content="▭ Mini bar" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom"
+          <Button x:Name="HealthLink" DockPanel.Dock="Right" Content="Run a health check ›" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom" ToolTip="Open the Health check: one score from every check YUMRAM has."/>
+          <Button x:Name="MiniBarButton" DockPanel.Dock="Right" Content="Mini bar" Style="{StaticResource GhostButton}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Bottom"
                   ToolTip="Shrink YUMRAM to a small floating bar (RAM, CPU, GPU, disk) you can drag anywhere. Double-click it or press Open to come back."/>
           <TextBlock x:Name="HotkeyHint" DockPanel.Dock="Right" Text="" Style="{StaticResource Caption}" VerticalAlignment="Bottom"
                      ToolTip="Global shortcut for Free RAM now. Works even when YUMRAM is hidden in the tray. Change it in Settings."/>

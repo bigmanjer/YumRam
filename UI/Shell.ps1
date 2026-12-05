@@ -255,7 +255,7 @@ function Set-YumSidebarCompact {
             try{ $b.Content.Children[1].Visibility=$vis }catch{}
             $b.HorizontalContentAlignment=if($Compact){[System.Windows.HorizontalAlignment]::Center}else{[System.Windows.HorizontalAlignment]::Left}
         }
-        foreach($k in @('SideBrand','SideStatusPanel','NavHeadMonitor','NavHeadClean','NavHeadProtect','NavHeadKnow')){ if($null -ne $ui[$k]){ $ui[$k].Visibility=$vis } }
+        foreach($k in @('SideBrand','SideStatusPanel','NavHeadHome','NavHeadPerf','NavHeadStorage','NavHeadProtect','NavHeadKnow')){ if($null -ne $ui[$k]){ $ui[$k].Visibility=$vis } }
         $script:Yum['NavBadgeRefresh']=[datetime]::MinValue; try{ Update-YumNavBadges }catch{}
         if($null -ne $ui.SideRamCompact){ $ui.SideRamCompact.Visibility=if($Compact){[System.Windows.Visibility]::Visible}else{[System.Windows.Visibility]::Collapsed} }
     }catch{}
