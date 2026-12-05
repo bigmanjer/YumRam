@@ -124,6 +124,9 @@
           <Button x:Name="DiskCleanup" Style="{StaticResource NavButton}" ToolTip="Free disk space: caches and leftovers that rebuild themselves, and what is using your disk. Never your files. (Ctrl+9)" AutomationProperties.Name="Disk cleanup">
             <StackPanel Orientation="Horizontal"><TextBlock Text="💽" Width="24" TextAlignment="Center"/><TextBlock Text="Disk cleanup" Margin="10,0,0,0"/></StackPanel>
           </Button>
+          <Button x:Name="DiskSpace" Style="{StaticResource NavButton}" ToolTip="See what fills every drive, like TreeSize: a folder tree with sizes and an Explorer-style list, biggest first." AutomationProperties.Name="Disk space">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="📊" Width="24" TextAlignment="Center"/><TextBlock Text="Disk space" Margin="10,0,0,0"/></StackPanel>
+          </Button>
           <Button x:Name="Uninstaller" Style="{StaticResource NavButton}" ToolTip="Uninstall programs and Store apps, then clean up what they leave behind (Recycle Bin and registry backup, so nothing is lost for good). (Ctrl+0)" AutomationProperties.Name="Uninstall programs">
               <StackPanel Orientation="Horizontal"><TextBlock Text="🗑" Width="24" TextAlignment="Center"/><TextBlock Text="Uninstall programs" Margin="10,0,0,0"/></StackPanel>
             </Button>

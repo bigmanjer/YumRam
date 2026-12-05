@@ -513,6 +513,163 @@ function Find-YumProgramLeftovers {
             }catch{}
         }
     }
+    # 5.27.3 (user: "show additional deleted files like IObit Uninstaller"): also its scheduled tasks and start-with-
+    # Windows entries - only ones that start a file inside its install folder, or carry its name and start a file that
+    # no longer exists.
+    $isMine={ param([string]$File,[string]$Label)
+        if(-not $File){ return $false }
+        if($loc.Length -gt 3 -and $File.ToLowerInvariant().StartsWith($loc+'\')){ return $true }
+        return ((@($names | Where-Object { $Label -like ('*'+$_+'*') }).Count -gt 0) -and (Test-YumLocalFileMissing -Path $File))
+    }
+    foreach($t in @(Get-YumTaskLaunches)){ if(& $isMine $t.File $t.Name){ [void]$rows.Add((New-YumTaskLeftoverRow -Task $t -Note 'a scheduled task that starts it')) } }
+    foreach($r in @(Get-YumRunEntries)){ if(& $isMine $r.File $r.Value){ [void]$rows.Add((New-YumRunLeftoverRow -Entry $r -Note 'starts it with Windows')) } }
+    return $rows.ToArray()
+}
+
+#------------------------------------------------------------------ 5.27.3: leftovers of programs removed earlier
+# Like IObit Uninstaller's leftover scan: what programs uninstalled long ago (with or without YUMRAM) left behind.
+# Safety first - something is only listed when nothing still installed, running, or registered uses it:
+#  - its name does not match any installed program or publisher, no installed program, service, driver, scheduled
+#    task, start-with-Windows entry or running process points into it, and it is not a Windows or shared folder;
+#  - program folders (Program Files) are ticked only when they hold no program files (.exe) and have not changed for
+#    30 days; settings folders (AppData, ProgramData) are only listed when unchanged for 180 days and never ticked;
+#  - shortcuts, scheduled tasks and start-with-Windows entries are listed only when the file they start is gone.
+# Removal is the same as after an uninstall: Recycle Bin, and a backup of every registry entry and task.
+$script:YumOrphanNeverPrefixes=@('microsoft','windows','msbuild','reference assemblies','dotnet','modifiablewindowsapps','internet explorer','uninstall information','package cache','packages','regid.','ssh','crashdumps','d3dscache','connecteddevicesplatform','comms','placeholdertilelogofolder','publishers','virtualstore','isolatedstorage','squirreltemp','pip','npm-cache','fontconfig','history','inetcache','elevateddiagnostics','assembly','deliveryoptimization','usoshared','usoprivate','ssh','gamedvr','peernetworking','backup','identities','media player','yumram','nuget','nvidia','amd','intel','realtek','dell','hp','lenovo','asus','packageinstaller','winget','mozilla','google','adobe','apple','oracle','java','python','node','git','steam','epic','riot','valve','discord','spotify','zoom','teams','onedrive','skype','office','edge','chrome','opera','brave','vivaldi','firefox','common files','common','installshield','softwaredistribution','diagnostics','desktop.ini','temp','tmp','cache','logs','log','programs','start menu','default','public','all users')
+function ConvertTo-YumNameKey { param([string]$Text) return (([string]$Text).ToLowerInvariant() -replace '[^a-z0-9]','') }
+function Test-YumLocalFileMissing {
+    # True only for a full path on a fixed local drive whose file is really gone (never for a USB stick or network
+    # drive that is just not plugged in, and never for system programs like rundll32 that start something else).
+    param([string]$Path)
+    try{
+        $p=[Environment]::ExpandEnvironmentVariables(([string]$Path).Trim().Trim('"'))
+        if($p -notmatch '^[A-Za-z]:\\'){ return $false }
+        if($p -match '(?i)\\(rundll32|cmd|powershell|pwsh|wscript|cscript|mshta|msiexec|explorer|conhost|regsvr32)\.exe$'){ return $false }
+        $root=[IO.Path]::GetPathRoot($p); $d=New-Object IO.DriveInfo($root)
+        if(-not $d.IsReady -or $d.DriveType -ne [IO.DriveType]::Fixed){ return $false }
+        return (-not [IO.File]::Exists($p) -and -not [IO.Directory]::Exists($p))
+    }catch{ return $false }
+}
+function Get-YumFolderStats {
+    # Size, file count, whether it holds programs (.exe), and when anything in it last changed - one pass.
+    param([string]$Path,[int]$MaxFiles=20000)
+    $s=[int64]0;$n=0;$exe=0;$newest=[datetime]::MinValue
+    try{ $newest=[IO.Directory]::GetLastWriteTime($Path) }catch{}
+    try{
+        foreach($f in [IO.Directory]::EnumerateFiles($Path,'*',[IO.SearchOption]::AllDirectories)){
+            try{ $fi=New-Object IO.FileInfo($f); $s+=$fi.Length; if($fi.LastWriteTime -gt $newest){ $newest=$fi.LastWriteTime }; if($fi.Extension -ieq '.exe'){ $exe++ } }catch{}
+            if(++$n -ge $MaxFiles){ break }
+        }
+    }catch{}
+    return [pscustomobject]@{SizeMB=[math]::Round($s/1MB,1);Files=$n;Exe=$exe;Newest=$newest;Capped=($n -ge $MaxFiles)}
+}
+function Get-YumTaskLaunches {
+    # Scheduled tasks outside \Microsoft\ and the file each one starts.
+    $out=New-Object System.Collections.Generic.List[object]
+    try{
+        foreach($t in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { [string]$_.TaskPath -notlike '\Microsoft\*' })){
+            foreach($a in @($t.Actions)){
+                try{ $exe=[string]$a.Execute; if(-not $exe){continue}; [void]$out.Add([pscustomobject]@{Name=[string]$t.TaskName;TaskPath=[string]$t.TaskPath;File=[Environment]::ExpandEnvironmentVariables($exe.Trim('"'))}) }catch{}
+            }
+        }
+    }catch{}
+    return $out.ToArray()
+}
+function Get-YumRunEntries {
+    # Start-with-Windows entries (Run keys of this account and all users) and the file each one starts.
+    $out=New-Object System.Collections.Generic.List[object]
+    foreach($k in 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'){
+        try{
+            $item=Get-Item -LiteralPath ('Registry::'+$k.Replace('HKCU\','HKEY_CURRENT_USER\').Replace('HKLM\','HKEY_LOCAL_MACHINE\')) -ErrorAction Stop
+            foreach($v in @($item.GetValueNames() | Where-Object { $_ })){
+                $cmd=[string]$item.GetValue($v); if(-not $cmd){continue}
+                [void]$out.Add([pscustomobject]@{Key=$k;Value=[string]$v;Command=$cmd;File=[Environment]::ExpandEnvironmentVariables([string](Split-YumCommandLine -Command $cmd).File)})
+            }
+        }catch{}
+    }
+    return $out.ToArray()
+}
+function New-YumTaskLeftoverRow { param($Task,[string]$Note) return [pscustomobject]@{Type='Task';Path=($Task.TaskPath+$Task.Name);Display=('Scheduled task: '+$Task.Name);SizeMB=0;Ticked=$true;Note=$Note;TaskPath=$Task.TaskPath;TaskName=$Task.Name} }
+function New-YumRunLeftoverRow { param($Entry,[string]$Note) return [pscustomobject]@{Type='Startup';Path=($Entry.Key+'\'+$Entry.Value);Display=('Starts with Windows: '+$Entry.Value);SizeMB=0;Ticked=$true;Note=$Note;Key=$Entry.Key;Value=$Entry.Value} }
+
+function Find-YumOrphanLeftovers {
+    # Returns the same rows as Find-YumProgramLeftovers, plus Program (who left it, when known).
+    # -Roots / -MenuFolders / -NoSystem: for tests (other folders; skip services, tasks and startup entries).
+    param($Programs=$null,[int]$MaxSeconds=90,$Roots=$null,$MenuFolders=$null,[switch]$NoSystem)
+    $sw=[Diagnostics.Stopwatch]::StartNew()
+    if($null -eq $Programs){ $Programs=@(Get-YumInstalledPrograms) }
+    $rows=New-Object System.Collections.Generic.List[object]
+    # What is still in use: install folders, uninstallers, icons, services, drivers, tasks, startup entries, processes.
+    $used=New-Object System.Collections.Generic.List[string]
+    $addUsed={ param([string]$P) try{ $p=[Environment]::ExpandEnvironmentVariables(([string]$P).Trim().Trim('"')); if($p.Length -gt 3 -and $p -match '^[A-Za-z]:\\'){ $full=([IO.Path]::GetFullPath($p)).TrimEnd('\').ToLowerInvariant(); [void]$used.Add($full) } }catch{} }
+    $keys=New-Object System.Collections.Generic.HashSet[string]
+    foreach($o in @($Programs)){
+        foreach($p in @([string]$o.InstallLocation,([string]$o.DisplayIcon -replace ',\s*-?\d+$',''),[string](Split-YumCommandLine -Command ([string]$o.UninstallString)).File)){ & $addUsed $p }
+        foreach($n in @([string]$o.Name,(ConvertTo-YumCleanProgramName ([string]$o.Name)),(ConvertTo-YumCleanPublisher ([string]$o.Publisher)))){ $k=ConvertTo-YumNameKey $n; if($k.Length -ge 4){ [void]$keys.Add($k) } }
+    }
+    $tasks=@(); $runs=@()
+    if(-not $NoSystem){
+        try{ foreach($s in @(Get-CimInstance Win32_Service -ErrorAction Stop)){ & $addUsed ([string](Split-YumCommandLine -Command ([string]$s.PathName)).File) } }catch{}
+        try{ foreach($s in @(Get-CimInstance Win32_SystemDriver -ErrorAction Stop)){ & $addUsed ([string]$s.PathName -replace '^\\\?\?\\','') } }catch{}
+        $tasks=@(Get-YumTaskLaunches); $runs=@(Get-YumRunEntries)
+    }
+    foreach($t in $tasks){ & $addUsed $t.File }; foreach($r in $runs){ & $addUsed $r.File }
+    try{ foreach($pr in @(Get-Process -ErrorAction SilentlyContinue)){ try{ & $addUsed ([string]$pr.Path) }catch{} } }catch{}
+    # Programs YUMRAM uninstalled before (uninstall-history.txt): a folder with that name is surely theirs.
+    $removed=@{}
+    try{ $h=Join-Path ([string]$script:Yum.ConfigDirectory) 'uninstall-history.txt'; if([IO.File]::Exists($h)){ foreach($line in [IO.File]::ReadAllLines($h)){ $parts=$line -split "`t"; if($parts.Count -ge 2){ $nm=ConvertTo-YumCleanProgramName $parts[1]; $k=ConvertTo-YumNameKey $nm; if($k.Length -ge 4){ $removed[$k]=$nm } } } } }catch{}
+    $isNever={ param([string]$Leaf) $l=$Leaf.ToLowerInvariant(); if($l.StartsWith('.') -or $l.StartsWith('{')){ return $true }; if($script:YumUninstallNeverNames -contains $l){ return $true }; foreach($pre in $script:YumOrphanNeverPrefixes){ if($l.StartsWith($pre)){ return $true } }; return $false }
+    $matchesInstalled={ param([string]$Leaf) $k=ConvertTo-YumNameKey $Leaf; if($k.Length -lt 3){ return $true }; foreach($i in $keys){ if($i.Contains($k) -or ($k.Length -ge 5 -and $k.Contains($i))){ return $true } }; return $false }
+    $inUse={ param([string]$Low) foreach($u in $used){ if($u -eq $Low -or $u.StartsWith($Low+'\') -or $Low.StartsWith($u+'\')){ return $true } }; return $false }
+    $now=Get-Date
+    $scanRoots=@(
+        @{P=$env:ProgramFiles;Kind='Program'},@{P=${env:ProgramFiles(x86)};Kind='Program'},@{P=(Join-Path $env:LOCALAPPDATA 'Programs');Kind='Program'},
+        @{P=$env:ProgramData;Kind='Data'},@{P=$env:APPDATA;Kind='Data'},@{P=$env:LOCALAPPDATA;Kind='Data'},@{P=(Join-Path $env:USERPROFILE 'AppData\LocalLow');Kind='Data'}
+    ) | Where-Object { $_.P -and [IO.Directory]::Exists($_.P) }
+    if($null -ne $Roots){ $scanRoots=@($Roots) }
+    $seenRoot=@{}
+    foreach($r in $scanRoots){
+        $rl=([string]$r.P).TrimEnd('\').ToLowerInvariant(); if($seenRoot.ContainsKey($rl)){continue}; $seenRoot[$rl]=$true
+        $dirs=@(); try{ $dirs=@([IO.Directory]::GetDirectories($r.P)) }catch{}
+        foreach($d in $dirs){
+            if($sw.Elapsed.TotalSeconds -gt $MaxSeconds){ break }
+            try{
+                $leaf=[IO.Path]::GetFileName($d); $low=$d.TrimEnd('\').ToLowerInvariant()
+                if($low -eq (Join-Path $env:LOCALAPPDATA 'Programs').ToLowerInvariant()){ continue }
+                if(& $isNever $leaf){ continue }
+                if(([IO.File]::GetAttributes($d) -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::System)) -ne 0){ continue }
+                $key=ConvertTo-YumNameKey $leaf; $byHistory=$removed.ContainsKey($key)
+                if(-not $byHistory -and (& $matchesInstalled $leaf)){ continue }
+                if(& $inUse $low){ continue }
+                $st=Get-YumFolderStats -Path $d
+                $age=($now-$st.Newest).TotalDays
+                if($r.Kind -eq 'Program'){
+                    if($age -lt 30 -and -not $byHistory){ continue }
+                    $tick=($st.Exe -eq 0 -and -not $st.Capped)
+                    $note=if($byHistory){'left by {0}, which was uninstalled' -f $removed[$key]}elseif($st.Exe -gt 0){'holds programs that no installed program owns - maybe one copied here without installing: check before removing'}else{'program folder no installed program owns'}
+                } else {
+                    if($age -lt 180 -and -not $byHistory){ continue }
+                    if($st.SizeMB -lt 0.05 -and $st.Files -gt 0 -and -not $byHistory){ continue }
+                    $tick=$false
+                    $note=if($byHistory){'settings of {0}, which was uninstalled - may include your own files' -f $removed[$key]}else{'settings no installed program owns, unchanged for {0} - may include your own files (saves, templates): tick if you are sure' -f $(if($age -ge 365){'{0:N0} years' -f [math]::Floor($age/365)}else{'{0:N0} months' -f [math]::Floor($age/30)})}
+                }
+                [void]$rows.Add([pscustomobject]@{Type='Folder';Path=$d;Display=$d;SizeMB=$st.SizeMB;Files=$st.Files;Ticked=$tick;Note=$note})
+            }catch{}
+        }
+    }
+    # Shortcuts (Start menu, desktop) whose program is gone.
+    $shell=$null; try{ $shell=New-Object -ComObject WScript.Shell }catch{}
+    if($null -ne $shell){
+        $menus=@((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),[Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ -and [IO.Directory]::Exists($_) } | Select-Object -Unique
+        if($null -ne $MenuFolders){ $menus=@($MenuFolders) }
+        foreach($m in $menus){
+            try{ foreach($lnk in [IO.Directory]::GetFiles($m,'*.lnk',[IO.SearchOption]::AllDirectories)){
+                try{ $target=[string]$shell.CreateShortcut($lnk).TargetPath; if($target -and (Test-YumLocalFileMissing -Path $target)){ [void]$rows.Add([pscustomobject]@{Type='Shortcut';Path=$lnk;Display=$lnk;SizeMB=0;Ticked=$true;Note=('a shortcut to {0}, which is gone' -f [IO.Path]::GetFileName($target))}) } }catch{}
+            } }catch{}
+        }
+    }
+    foreach($t in $tasks){ if(Test-YumLocalFileMissing -Path $t.File){ [void]$rows.Add((New-YumTaskLeftoverRow -Task $t -Note ('a scheduled task that starts {0}, which is gone' -f [IO.Path]::GetFileName($t.File)))) } }
+    foreach($e in $runs){ if(Test-YumLocalFileMissing -Path $e.File){ [void]$rows.Add((New-YumRunLeftoverRow -Entry $e -Note ('would start {0} with Windows, but it is gone' -f [IO.Path]::GetFileName($e.File)))) } }
     return $rows.ToArray()
 }
 
@@ -572,13 +729,31 @@ function Remove-YumProgramLeftovers {
                     Remove-Item -LiteralPath ('Registry::'+([string]$it.Path).Replace('HKCU\','HKEY_CURRENT_USER\').Replace('HKLM\','HKEY_LOCAL_MACHINE\')) -Recurse -Force -ErrorAction Stop
                     $ok=$true; $why=('removed (backup: {0})' -f $file)
                 }
+                'Task' {
+                    # 5.27.3: the task is saved as .xml first (Task Scheduler > Import Task puts it back).
+                    if(-not [IO.Directory]::Exists($bdir)){ [void][IO.Directory]::CreateDirectory($bdir) }
+                    $file=Join-Path $bdir (('{0} task.xml' -f ($done.Count+1)))
+                    $xml=Export-ScheduledTask -TaskName ([string]$it.TaskName) -TaskPath ([string]$it.TaskPath) -ErrorAction Stop
+                    [IO.File]::WriteAllText($file,[string]$xml,[Text.Encoding]::Unicode)
+                    Unregister-ScheduledTask -TaskName ([string]$it.TaskName) -TaskPath ([string]$it.TaskPath) -Confirm:$false -ErrorAction Stop
+                    $ok=$true; $why=('removed (backup: {0} - Task Scheduler > Import Task)' -f $file)
+                }
+                'Startup' {
+                    # 5.27.3: the whole Run key is exported first, then only this one value is removed.
+                    if(-not [IO.Directory]::Exists($bdir)){ [void][IO.Directory]::CreateDirectory($bdir) }
+                    $file=Join-Path $bdir (('{0} startup.reg' -f ($done.Count+1)))
+                    $p=Start-Process -FilePath (Join-Path $env:windir 'System32\reg.exe') -ArgumentList @('export',('"{0}"' -f $it.Key),('"{0}"' -f $file),'/y') -WindowStyle Hidden -Wait -PassThru
+                    if($p.ExitCode -ne 0 -or -not [IO.File]::Exists($file)){ $why='not removed: the backup could not be made'; break }
+                    Remove-ItemProperty -LiteralPath ('Registry::'+([string]$it.Key).Replace('HKCU\','HKEY_CURRENT_USER\').Replace('HKLM\','HKEY_LOCAL_MACHINE\')) -Name ([string]$it.Value) -Force -ErrorAction Stop
+                    $ok=$true; $why=('removed (backup: {0})' -f $file)
+                }
             }
         }catch{ $why=('not removed: {0}' -f $_.Exception.Message) }
         [void]$done.Add([pscustomobject]@{Type=$it.Type;Path=$it.Path;Removed=$ok;Result=$why})
     }
     try{
         $log=Join-Path $script:Yum.ConfigDirectory 'uninstall-last.txt'
-        $lines=@(('YUMRAM - leftovers of {0} removed {1}' -f $Program.Name,(Get-Date -Format 'yyyy-MM-dd HH:mm')),'Folders and shortcuts are in the Recycle Bin; registry backups can be double-clicked to restore.','')+@($done | ForEach-Object { "{0}`t{1}`t{2}" -f $_.Type,$_.Path,$_.Result })
+        $lines=@(('YUMRAM - leftovers of {0} removed {1}' -f $Program.Name,(Get-Date -Format 'yyyy-MM-dd HH:mm')),'Folders and shortcuts are in the Recycle Bin; registry backups (.reg) can be double-clicked to restore, tasks (.xml) imported in Task Scheduler.','')+@($done | ForEach-Object { "{0}`t{1}`t{2}" -f $_.Type,$_.Path,$_.Result })
         [IO.File]::WriteAllLines($log,[string[]]$lines)
     }catch{}
     Write-YumLog ('Uninstall: leftovers of {0}: {1} removed, {2} skipped.' -f $Program.Name,@($done | Where-Object Removed).Count,@($done | Where-Object { -not $_.Removed }).Count)

@@ -1,0 +1,57 @@
+﻿#requires -Version 5.1
+# Copyright (C) 2026 BMJ Software
+# YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
+# 5.27.3: leftovers of programs removed earlier (IObit-style), tasks and start-with-Windows entries, file counts.
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$repoRoot=Split-Path -Parent $PSScriptRoot
+function Assert-That([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message}}
+. (Join-Path $repoRoot 'App\Bootstrap.ps1'); Initialize-YumConfig
+. (Join-Path $repoRoot 'Core\Uninstaller.ps1')
+
+$box=Join-Path $env:TEMP ('yum5273-'+[guid]::NewGuid().ToString('N'))
+try{
+    $prog=Join-Path $box 'Program Files'; $data=Join-Path $box 'AppData'; $menu=Join-Path $box 'Start Menu'
+    foreach($d in $prog,$data,$menu){ New-Item -ItemType Directory $d | Out-Null }
+    $old=(Get-Date).AddDays(-400)
+    $mk={ param([string]$Dir,[string[]]$Files,[datetime]$When) New-Item -ItemType Directory $Dir -Force | Out-Null; foreach($f in $Files){ $p=Join-Path $Dir $f; [IO.File]::WriteAllText($p,('x'*70000)); (Get-Item -LiteralPath $p).LastWriteTime=$When }; (Get-Item -LiteralPath $Dir).LastWriteTime=$When }
+    & $mk (Join-Path $prog 'Zorbly Old Tool') @('settings.ini','readme.txt') $old          # orphan, no programs inside -> ticked
+    & $mk (Join-Path $prog 'Quxx Portable') @('quxx.exe') $old                            # orphan with a program -> listed, not ticked
+    & $mk (Join-Path $prog 'Fancy Editor Pro') @('data.bin') $old                         # matches an installed program -> never listed
+    & $mk (Join-Path $prog 'Fresh Thing') @('a.txt') (Get-Date)                           # changed recently -> not listed
+    & $mk (Join-Path $prog 'Microsoft Something') @('a.txt') $old                         # Windows / shared names -> never
+    & $mk (Join-Path $prog 'Used By Service') @('svc.dat') $old                           # an installed program's icon lives here -> never
+    & $mk (Join-Path $data 'Blorpo Games') @('save1.dat') $old                            # old settings -> listed, never ticked
+    & $mk (Join-Path $data 'Recent Settings') @('s.json') (Get-Date).AddDays(-20)        # settings used lately -> not listed
+    # Shortcuts: one to a file that is gone, one to a file that exists.
+    $sh=New-Object -ComObject WScript.Shell
+    $gone=$sh.CreateShortcut((Join-Path $menu 'Gone App.lnk')); $gone.TargetPath=(Join-Path $box 'nowhere\gone.exe'); $gone.Save()
+    $here=$sh.CreateShortcut((Join-Path $menu 'Here App.lnk')); $here.TargetPath=(Join-Path $env:windir 'notepad.exe'); $here.Save()
+    $installed=@(
+        [pscustomobject]@{Name='Fancy Editor Pro 2.1';Publisher='Fancy Soft';InstallLocation='';DisplayIcon='';UninstallString=''},
+        [pscustomobject]@{Name='Other App';Publisher='Someone';InstallLocation='';DisplayIcon=(Join-Path $prog 'Used By Service\icon.ico');UninstallString=''}
+    )
+    $rows=@(Find-YumOrphanLeftovers -Programs $installed -Roots @(@{P=$prog;Kind='Program'},@{P=$data;Kind='Data'}) -MenuFolders @($menu) -NoSystem)
+    $by={ param([string]$Leaf) @($rows | Where-Object { [IO.Path]::GetFileName([string]$_.Path) -eq $Leaf }) | Select-Object -First 1 }
+    $z=& $by 'Zorbly Old Tool'; Assert-That ($null -ne $z -and [bool]$z.Ticked -and [int]$z.Files -eq 2 -and [double]$z.SizeMB -gt 0) 'An old program folder nothing owns is found and ticked, with its file count.'
+    $q=& $by 'Quxx Portable'; Assert-That ($null -ne $q -and -not [bool]$q.Ticked -and [string]$q.Note -match 'check before') 'A folder with a program in it is listed but never ticked.'
+    foreach($n in 'Fancy Editor Pro','Fresh Thing','Microsoft Something','Used By Service','Recent Settings','Here App.lnk'){ Assert-That ($null -eq (& $by $n)) "Must never be listed: $n" }
+    $b=& $by 'Blorpo Games'; Assert-That ($null -ne $b -and -not [bool]$b.Ticked -and [string]$b.Note -match 'your own files') 'An old settings folder is listed, unticked, with a warning about saves.'
+    $g=& $by 'Gone App.lnk'; Assert-That ($null -ne $g -and [bool]$g.Ticked -and $g.Type -eq 'Shortcut') 'A shortcut to a program that is gone is found and ticked.'
+    # Removal goes to the Recycle Bin and is reported.
+    $script:Yum.ConfigDirectory=$box
+    $done=@(Remove-YumProgramLeftovers -Program ([pscustomobject]@{Name='Leftovers of removed programs';Version='';Publisher=''}) -Items @($z,$g))
+    Assert-That (@($done | Where-Object Removed).Count -eq 2 -and -not (Test-Path -LiteralPath $z.Path) -and -not (Test-Path -LiteralPath $g.Path)) ('Removed: '+(($done | ForEach-Object { $_.Path+' '+$_.Result }) -join '; '))
+} finally { Remove-Item -LiteralPath $box -Recurse -Force -ErrorAction SilentlyContinue }
+
+# Missing-file check: only fixed local drives, never system launchers.
+Assert-That (Test-YumLocalFileMissing -Path 'C:\no\such\program.exe') 'A missing file on C: counts as gone.'
+Assert-That (-not (Test-YumLocalFileMissing -Path (Join-Path $env:windir 'System32\rundll32.exe'))) 'rundll32 is never "gone".'
+Assert-That (-not (Test-YumLocalFileMissing -Path '\\server\share\app.exe') -and -not (Test-YumLocalFileMissing -Path 'app.exe')) 'Network and relative paths are never judged.'
+# Scheduled tasks and start-with-Windows entries are read and removed with a backup.
+$u=[IO.File]::ReadAllText((Join-Path $repoRoot 'Core\Uninstaller.ps1'))
+Assert-That ($u -match "'Task' \{" -and $u -match 'Export-ScheduledTask' -and $u -match "'Startup' \{" -and $u -match 'Remove-ItemProperty') 'Tasks and startup entries are backed up before removal.'
+Assert-That (@(Get-YumRunEntries).Count -ge 0 -and @(Get-YumTaskLaunches | Where-Object { $_.TaskPath -like '\Microsoft\*' }).Count -eq 0) 'Windows'' own tasks are never considered.'
+$x=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\Uninstaller.xaml')); $pg=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\UninstallerPage.ps1'))
+Assert-That ($x -match 'x:Name="FindOrphans"' -and $pg -match 'function Start-YumOrphanSearch' -and $pg -match 'files, ') 'The Uninstaller page has the leftover scan and shows file counts.'
+Write-Host 'Release5273Test passed (leftovers of removed programs, tasks and startup entries, file counts).'

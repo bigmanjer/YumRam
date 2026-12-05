@@ -125,7 +125,7 @@ function Update-YumUninstallExplanation {
 function Set-YumUninstallBusy {
     param([hashtable]$State,[bool]$Busy,[string]$Text='')
     $State.Busy=$Busy
-    foreach($n in 'Reload','Search','SortBy'){ try{ $State.Ui[$n].IsEnabled=-not $Busy }catch{} }
+    foreach($n in 'Reload','FindOrphans','Search','SortBy'){ try{ $State.Ui[$n].IsEnabled=-not $Busy }catch{} }
     # 5.18.0 (user: "when you uninstall, it whites out the others - blur, opacity or grey"): the list is not disabled
     # any more (Windows paints disabled lists washed-out white); it is dimmed and ignores clicks while YUMRAM works.
     try{ $State.Ui.Items.IsHitTestVisible=-not $Busy; $State.Ui.Items.Focusable=-not $Busy; $State.Ui.Items.Opacity=$(if($Busy){0.45}else{1.0}) }catch{}
@@ -248,20 +248,61 @@ function Start-YumLeftoverSearch {
     $t.Start()
 }
 
+function Start-YumOrphanSearch {
+    # 5.27.3 (user: "show additional deleted files like IObit Uninstaller"): leftovers of programs removed earlier.
+    param([hashtable]$State)
+    if([bool]$State.Busy){ return }
+    $ui=$State.Ui
+    Set-YumUninstallBusy -State $State -Busy $true -Text 'Looking for what programs removed earlier left behind (about a minute)…'
+    $ui.PanelLabel.Text='LEFTOVERS'; $ui.ExplainTitle.Text='Leftovers of removed programs'; $ui.ExplainSub.Text=''
+    $ui.ExplainAdvice.Text='Checking program folders, settings folders, shortcuts, scheduled tasks and start-with-Windows entries against everything still installed, running or registered…'; $ui.ExplainBody.Visibility='Collapsed'; $ui.LeftPanel.Visibility='Collapsed'
+    $ps=[powershell]::Create()
+    [void]$ps.AddScript({ param([string]$Root,$Y,$Programs) foreach($m in 'Core\Logging.ps1','Core\Config.ps1','Core\Uninstaller.ps1'){ . (Join-Path $Root $m) }; $script:Yum=$Y; @(Find-YumOrphanLeftovers -Programs $Programs) }).AddArgument([string]$script:Yum.Root).AddArgument($script:Yum).AddArgument($(if(@($State.All).Count){@($State.All)}else{$null}))
+    $job=@{Ps=$ps;Handle=$ps.BeginInvoke();State=$State}
+    $t=New-Object System.Windows.Threading.DispatcherTimer; $t.Interval=[TimeSpan]::FromMilliseconds(400); $t.Tag=$job
+    $t.Add_Tick({param($s,$e)
+        $j=$s.Tag; if(-not $j.Handle.IsCompleted){return}; $s.Stop()
+        $rows=@(); try{ $rows=@($j.Ps.EndInvoke($j.Handle) | Where-Object { $null -ne $_ }) }catch{ try{Write-YumLogException -Context 'Leftover scan failed' -Exception $_.Exception}catch{} }; try{$j.Ps.Dispose()}catch{}
+        Show-YumLeftovers -State $j.State -Program ([pscustomobject]@{Name='Leftovers of removed programs';Version='';Publisher=''}) -Rows $rows -Orphans
+    })
+    $t.Start()
+}
+
 function Show-YumLeftovers {
-    param([hashtable]$State,$Program,$Rows)
+    param([hashtable]$State,$Program,$Rows,[switch]$Orphans)
     $ui=$State.Ui
     foreach($r in @($Rows)){
         $short=[string]$r.Path; foreach($pair in @(@($env:LOCALAPPDATA,'%LOCALAPPDATA%'),@($env:APPDATA,'%APPDATA%'),@($env:ProgramData,'%ProgramData%'),@($env:USERPROFILE,'%USERPROFILE%'))){ if($pair[0] -and $short.StartsWith($pair[0],[StringComparison]::OrdinalIgnoreCase)){ $short=$pair[1]+$short.Substring($pair[0].Length); break } }
-        $kind=switch([string]$r.Type){'Folder'{'Folder'};'Shortcut'{'Shortcut'};default{'Registry'}}
+        if([string]$r.Type -in 'Task','Startup'){ $short=[string]$r.Display }
+        $kind=switch([string]$r.Type){'Folder'{'Folder'};'Shortcut'{'Shortcut'};'Task'{'Scheduled task'};'Startup'{'Start-with-Windows entry'};default{'Registry'}}
+        # 5.27.3: how much is inside a folder (IObit lists every file; YUMRAM shows the count and size per folder).
+        $files=if($r.PSObject.Properties['Files'] -and [int]$r.Files -gt 0){'{0:N0} files, ' -f [int]$r.Files}elseif([string]$r.Type -eq 'Folder' -and [double]$r.SizeMB -le 0){'empty, '}else{''}
+        $size=if([double]$r.SizeMB -gt 0){'{0:N1} MB' -f [double]$r.SizeMB}else{''}
+        $inner=('{0}{1}' -f $files,$size).Trim(' ',',')
         $r | Add-Member -NotePropertyName ShortPath -NotePropertyValue $short -Force
-        $r | Add-Member -NotePropertyName Line2 -NotePropertyValue ('{0}{1} - {2}' -f $kind,$(if([double]$r.SizeMB -gt 0){' ({0:N1} MB)' -f [double]$r.SizeMB}else{''}),$r.Note) -Force
+        $r | Add-Member -NotePropertyName Line2 -NotePropertyValue ('{0}{1} - {2}' -f $kind,$(if($inner){' ('+$inner+')'}else{''}),$r.Note) -Force
     }
     $State.Leftovers=@($Rows)
     $State.LeftProgram=$Program
     Set-YumUninstallBusy -State $State -Busy $false -Text ''
     $ui.LeftPanel.Visibility='Visible'
     $ui.OpenBackups.Visibility='Collapsed'
+    if($Orphans){
+        $ui.PanelLabel.Text='LEFTOVERS'; $ui.ExplainTitle.Text='Leftovers of removed programs'
+        if(@($Rows).Count -eq 0){
+            $ui.LeftText.Text='Nothing found - programs removed earlier cleaned up after themselves.'
+            $ui.Leftovers.ItemsSource=$null; $ui.Leftovers.Visibility='Collapsed'; $ui.RemoveLeftovers.Visibility='Collapsed'; $ui.SkipLeftovers.Content='OK'
+            $ui.ExplainAdvice.Text='No leftovers of removed programs.'
+        } else {
+            $mb=[double](@($Rows | Measure-Object -Property SizeMB -Sum).Sum); $tick=@($Rows | Where-Object { $_.Ticked }).Count
+            $ui.LeftText.Text=('{0} things programs removed earlier left behind{1}. Ticked ({2}): safe - empty program folders, and shortcuts, tasks and start-with-Windows entries whose program is gone. Unticked: settings folders (they can hold game saves or your own files) and folders with programs in them - tick only what you recognise.' -f @($Rows).Count,$(if($mb -gt 0){' ({0:N0} MB)' -f $mb}else{''}),$tick)
+            $ui.Leftovers.Visibility='Visible'; $ui.Leftovers.ItemsSource=$null; $ui.Leftovers.ItemsSource=@($Rows)
+            $ui.RemoveLeftovers.Visibility='Visible'; $ui.RemoveLeftovers.IsEnabled=$true; $ui.SkipLeftovers.Content='Keep them'
+            $ui.ExplainAdvice.Text='Everything below is only listed because nothing installed, running or registered on this PC uses it. Folders go to the Recycle Bin; tasks and entries are backed up first.'
+        }
+        $ui.Details.Text=('Leftover scan: {0} found.' -f @($Rows).Count)
+        return
+    }
     if(@($Rows).Count -eq 0){
         $ui.LeftText.Text='Nothing left behind - it removed itself completely.'
         # 5.18.0 (user report): no empty table with only its header when nothing was left behind.
@@ -285,7 +326,7 @@ function Start-YumLeftoverRemoval {
     $items=@($State.Leftovers | Where-Object { [bool]$_.Ticked })
     if($items.Count -eq 0){ $ui.Details.Text='Nothing is ticked.'; return }
     $mb=[double](@($items | Measure-Object -Property SizeMB -Sum).Sum)
-    $msg=('Remove {0} leftovers of {1}{2}?{3}{3}Folders and shortcuts go to the Recycle Bin. Registry entries are saved to a backup file first (double-click it to put them back).' -f $items.Count,$p.Name,$(if($mb -gt 0){' ({0:N0} MB)' -f $mb}else{''}),[Environment]::NewLine)
+    $msg=('Remove {0} leftovers{1}{2}?{3}{3}Folders and shortcuts go to the Recycle Bin. Registry entries, scheduled tasks and start-with-Windows entries are saved to a backup file first.' -f $items.Count,$(if([string]$p.Name -like 'Leftovers*'){' of removed programs'}else{' of '+$p.Name}),$(if($mb -gt 0){' ({0:N0} MB)' -f $mb}else{''}),[Environment]::NewLine)
     $ans=[System.Windows.MessageBox]::Show($script:Yum.Window,$msg,'YUMRAM - Remove leftovers',[System.Windows.MessageBoxButton]::OKCancel,[System.Windows.MessageBoxImage]::Question)
     if($ans -ne [System.Windows.MessageBoxResult]::OK){ return }
     $ui.RemoveLeftovers.IsEnabled=$false
@@ -301,7 +342,7 @@ function Start-YumLeftoverRemoval {
         $ok=@($res | Where-Object { $_.Removed }).Count; $bad=@($res | Where-Object { -not $_.Removed })
         $st.Ui.LeftText.Text=('Removed {0} of {1}.{2}{3}' -f $ok,$res.Count,$(if($bad.Count){' Not removed: '+(($bad | ForEach-Object { '{0} ({1})' -f [IO.Path]::GetFileName([string]$_.Path),$_.Result }) -join '; ')}else{''}),' Folders and shortcuts are in the Recycle Bin.')
         $st.Ui.Leftovers.ItemsSource=$null; $st.Ui.Leftovers.Visibility='Collapsed'; $st.Ui.RemoveLeftovers.Visibility='Collapsed'; $st.Ui.SkipLeftovers.Content='OK'
-        $st.Ui.OpenBackups.Visibility=$(if(@($res | Where-Object { $_.Type -eq 'Registry' -and $_.Removed }).Count){'Visible'}else{'Collapsed'})
+        $st.Ui.OpenBackups.Visibility=$(if(@($res | Where-Object { $_.Type -in 'Registry','Task','Startup' -and $_.Removed }).Count){'Visible'}else{'Collapsed'})
         $st.Ui.Details.Text=('{0}: {1} leftovers removed. The list of what was removed is in uninstall-last.txt in the YUMRAM folder.' -f $j.Program.Name,$ok)
     })
     $t.Start()
@@ -334,10 +375,10 @@ function Show-YumUninstaller {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\Uninstaller.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'Items','Reload','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History','LookUp','WebSearch','OnlineText','OnlineSource'){ $ui[$n]=$window.FindName($n) }
+        foreach($n in 'Items','Reload','AdminPill','AdminText','SumCount','SumSize','SumRecent','SumBiggest','Search','SearchHint','SortBy','PanelLabel','ExplainTitle','ExplainSub','ExplainAdvice','ExplainBody','ExplainPath','Uninstall','OpenLocation','FindOrphans','LeftPanel','LeftText','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','Details','History','LookUp','WebSearch','OnlineText','OnlineSource'){ $ui[$n]=$window.FindName($n) }
         $state=@{Window=$window;Ui=$ui;All=@();Shown=@();Busy=$false;Current=$null;WaitTimer=$null;Leftovers=@();LeftProgram=$null}
         $window.Tag=$state
-        foreach($c in 'Items','Reload','Search','SortBy','Uninstall','OpenLocation','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','LookUp','WebSearch','OnlineSource'){ $ui[$c].Tag=$state }
+        foreach($c in 'Items','Reload','FindOrphans','Search','SortBy','Uninstall','OpenLocation','Leftovers','RemoveLeftovers','SkipLeftovers','OpenBackups','Close','LookUp','WebSearch','OnlineSource'){ $ui[$c].Tag=$state }
         $ui.WebSearch.Add_Click({param($s,$e) try{ $p=$s.Tag.Ui.Items.SelectedItem; if($p){ Start-Process (Get-YumProgramSearchUrl -Name ([string]$p.Name) -Publisher ([string]$p.Publisher)) } }catch{} })
         $ui.OnlineSource.Add_MouseLeftButtonUp({param($s,$e) try{ if([string]$s.ToolTip -match '^https://'){ Start-Process ([string]$s.ToolTip) } }catch{} })
         $ui.LookUp.Add_Click({param($s,$e) try{ Start-YumProgramLookup -State $s.Tag }catch{} })
@@ -352,6 +393,7 @@ function Show-YumUninstaller {
         # Leftover tick boxes: the row remembers the tick (the list reuses row visuals while scrolling).
         $ui.Leftovers.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent,[System.Windows.RoutedEventHandler]{param($s,$e)
             try{ $cb=$e.OriginalSource; if($cb -is [System.Windows.Controls.CheckBox]){ foreach($r in @($s.Tag.Leftovers)){ if([string]$r.Path -eq [string]$cb.Tag){ $r.Ticked=[bool]$cb.IsChecked } } } }catch{} })
+        $ui.FindOrphans.Add_Click({param($s,$e) try{ Start-YumOrphanSearch -State $s.Tag }catch{ Write-YumLogException -Context 'Leftover scan failed' -Exception $_.Exception } })
         $ui.RemoveLeftovers.Add_Click({param($s,$e) try{ Start-YumLeftoverRemoval -State $s.Tag }catch{ Write-YumLogException -Context 'Leftover removal failed' -Exception $_.Exception } })
         $ui.SkipLeftovers.Add_Click({param($s,$e) $st=$s.Tag; $st.Ui.LeftPanel.Visibility='Collapsed'; $st.Leftovers=@(); $st.Ui.PanelLabel.Text='WHAT IS IT?'; Update-YumUninstallExplanation -State $st })
         $ui.OpenBackups.Add_Click({param($s,$e) try{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f (Get-YumUninstallBackupDirectory)) }catch{} })
