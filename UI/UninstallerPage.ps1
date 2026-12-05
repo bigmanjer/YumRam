@@ -239,6 +239,13 @@ function Start-YumUninstallRun {
         if($null -ne $r.Job -and $running){ $st.Ui.Details.Text=('Removing {0}… ({1} s)' -f $p.Name,[int]((Get-Date)-[datetime]$c.Started).TotalSeconds); return }
         $still=Test-YumProgramStillInstalled -Program $p
         if(-not $still){
+            # 5.27.4: its uninstaller may still be deleting files in the background (a helper copy in %TEMP%);
+            # looking for leftovers now finds files that are about to go and are still open. Wait up to 60 s for it.
+            if($null -eq $c['Gone']){ $c.Gone=Get-Date }
+            $helper=$running -or (Test-YumUninstallHelperRunning)
+            if($helper -and ((Get-Date)-[datetime]$c.Gone).TotalSeconds -lt 60){
+                $st.Ui.Details.Text=('{0} is uninstalled. Waiting for its uninstaller to finish deleting files… ({1} s)' -f $p.Name,[int]((Get-Date)-[datetime]$c.Gone).TotalSeconds); return
+            }
             $s.Stop(); $st.Current=$null
             Write-YumLog ('Uninstall: {0} is no longer installed.' -f $p.Name)
             Add-YumUninstallHistory -Name ([string]$p.Name) -Version ([string]$p.Version) -What 'uninstalled with its own uninstaller'

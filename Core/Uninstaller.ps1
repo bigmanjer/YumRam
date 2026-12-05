@@ -715,6 +715,97 @@ function Get-YumUninstallBackupDirectory {
     return $d
 }
 
+function Initialize-YumLockCheckType {
+    # 5.27.4: Windows' Restart Manager names the programs that have a file open (also DLLs loaded by Explorer or a service).
+    if('YumFileLocks' -as [type]){ return }
+    Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class YumFileLocks {
+  [StructLayout(LayoutKind.Sequential)] struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct RM_PROCESS_INFO {
+    public RM_UNIQUE_PROCESS Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=256)] public string strAppName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=64)] public string strServiceShortName;
+    public int ApplicationType; public uint AppStatus; public uint TSSessionId; [MarshalAs(UnmanagedType.Bool)] public bool bRestartable; }
+  [DllImport("rstrtmgr.dll", CharSet=CharSet.Unicode)] static extern int RmStartSession(out uint h, int flags, StringBuilder key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint h);
+  [DllImport("rstrtmgr.dll", CharSet=CharSet.Unicode)] static extern int RmRegisterResources(uint h, uint nFiles, string[] files, uint nApps, IntPtr apps, uint nSvc, string[] svcs);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint h, out uint needed, ref uint count, [In, Out] RM_PROCESS_INFO[] info, ref uint reasons);
+  public static string[] Lockers(string[] files) {
+    var names = new List<string>(); if (files == null || files.Length == 0) return names.ToArray();
+    uint h; var key = new StringBuilder(64);
+    if (RmStartSession(out h, 0, key) != 0) return names.ToArray();
+    try {
+      if (RmRegisterResources(h, (uint)files.Length, files, 0, IntPtr.Zero, 0, null) != 0) return names.ToArray();
+      uint needed = 0, count = 0, reasons = 0;
+      int r = RmGetList(h, out needed, ref count, null, ref reasons);
+      if (r == 234 && needed > 0) {
+        var info = new RM_PROCESS_INFO[needed]; count = needed;
+        r = RmGetList(h, out needed, ref count, info, ref reasons);
+        if (r == 0) for (int i = 0; i < count; i++) {
+          string n = info[i].strAppName;
+          if (!String.IsNullOrEmpty(info[i].strServiceShortName)) n = n + " (service " + info[i].strServiceShortName + ")";
+          if (!String.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+        }
+      }
+    } finally { RmEndSession(h); }
+    return names.ToArray();
+  }
+}
+'@
+}
+
+function Get-YumPathLockers {
+    # Programs that have a file in this folder (or this file) open. Checks up to 1500 files; empty when nothing holds them.
+    param([string]$Path)
+    try{
+        Initialize-YumLockCheckType
+        $files=@(if([IO.Directory]::Exists($Path)){ [IO.Directory]::EnumerateFiles($Path,'*',[IO.SearchOption]::AllDirectories) | Select-Object -First 1500 }elseif([IO.File]::Exists($Path)){ $Path })
+        if($files.Count -eq 0){ return @() }
+        return @([YumFileLocks]::Lockers([string[]]$files))
+    }catch{ return @() }
+}
+
+function Remove-YumPathToRecycleBin {
+    # 5.27.4: never shows Windows' own "file is open" box. Waits a little for a program (often the uninstaller itself,
+    # still finishing in the background) to let go, then moves the folder or file to the Recycle Bin.
+    param([string]$Path,[switch]$File,[int]$Tries=4,[int]$WaitSeconds=3)
+    $exists={ if($File){ [IO.File]::Exists($Path) }else{ [IO.Directory]::Exists($Path) } }
+    if(-not (& $exists)){ return [pscustomobject]@{Ok=$true;Why='already gone (its uninstaller removed it)'} }
+    $lock=@()
+    for($i=1;$i -le $Tries;$i++){
+        $lock=@(Get-YumPathLockers -Path $Path)
+        if(-not (& $exists)){ return [pscustomobject]@{Ok=$true;Why='already gone (its uninstaller removed it)'} }
+        if($lock.Count -eq 0){ break }
+        if($i -lt $Tries){ Start-Sleep -Seconds $WaitSeconds }
+    }
+    if($lock.Count -gt 0){
+        return [pscustomobject]@{Ok=$false;Why=('not removed: a file in it is in use by {0}. Close it (or restart Windows), then use "Leftovers of removed programs".' -f ($lock -join ', '))}
+    }
+    try{
+        if($File){ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Path,[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }
+        else{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Path,[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) }
+        return [pscustomobject]@{Ok=$true;Why='moved to the Recycle Bin'}
+    }catch{
+        if(-not (& $exists)){ return [pscustomobject]@{Ok=$true;Why='already gone (its uninstaller removed it)'} }
+        $lock=@(Get-YumPathLockers -Path $Path)
+        if($lock.Count -gt 0){ return [pscustomobject]@{Ok=$false;Why=('not removed: in use by {0}. Close it (or restart Windows), then try again.' -f ($lock -join ', '))} }
+        return [pscustomobject]@{Ok=$false;Why=('not removed: {0}' -f $_.Exception.Message)}
+    }
+}
+
+function Test-YumUninstallHelperRunning {
+    # Uninstallers (Inno Setup, NSIS, InstallShield) often start a copy of themselves from %TEMP% and exit at once;
+    # that copy keeps deleting files after Windows already stopped listing the program.
+    try{
+        foreach($p in @(Get-Process -ErrorAction SilentlyContinue)){
+            $n=[string]$p.ProcessName
+            if($n -match '^(_iu\w+|_un\w+|Au_|Un_A|Un_\w?|unins\d{3}|uninst\w*|\w*uninstall\w*)(\.tmp)?$' -and $n -notmatch '^YUMRAM'){ return $true }
+        }
+    }catch{}
+    return $false
+}
+
 function Remove-YumProgramLeftovers {
     # Folders / shortcuts -> Recycle Bin; registry keys -> exported to a .reg backup, then removed. Returns a report.
     param($Program,$Items)
@@ -727,8 +818,8 @@ function Remove-YumProgramLeftovers {
         $ok=$false;$why=''
         try{
             switch([string]$it.Type){
-                'Folder'   { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory([string]$it.Path,[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin); $ok=$true; $why='moved to the Recycle Bin' }
-                'Shortcut' { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile([string]$it.Path,[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin); $ok=$true; $why='moved to the Recycle Bin' }
+                'Folder'   { $rr=Remove-YumPathToRecycleBin -Path ([string]$it.Path); $ok=[bool]$rr.Ok; $why=[string]$rr.Why }
+                'Shortcut' { $rr=Remove-YumPathToRecycleBin -Path ([string]$it.Path) -File; $ok=[bool]$rr.Ok; $why=[string]$rr.Why }
                 'Registry' {
                     if(-not [IO.Directory]::Exists($bdir)){ [void][IO.Directory]::CreateDirectory($bdir) }
                     $file=Join-Path $bdir (('{0}.reg' -f ($done.Count+1)))
