@@ -57,6 +57,7 @@ static class YumramLauncher
             }
             if (mode == "--rollback") return Rollback(exeDir, Array.IndexOf(args, "--no-restart") < 0);
             if (mode == "--uninstall") return Uninstall(exeDir, Array.IndexOf(args, "/S") >= 0);
+            if (mode == "--scan") return ScanRequest(args, exeDir);
             return StartYumram(exeDir);
         }
         catch (Exception ex)
@@ -71,6 +72,29 @@ static class YumramLauncher
     {
         for (int i = 0; i < args.Length - 1; i++) if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
         return null;
+    }
+
+    // 5.28.0: "Scan with YUMRAM" in the right-click menu: YUMRAM.exe --scan <file, folder or drive>. The path is handed
+    // to the YUMRAM that is running (a request file + its "show window" signal) or YUMRAM is started and finds it.
+    static int ScanRequest(string[] args, string exeDir)
+    {
+        var lines = new System.Collections.Generic.List<string>();
+        for (int i = 1; i < args.Length; i++)
+        {
+            string p = (args[i] ?? "").Trim().Trim('"');
+            if (p.Length == 2 && p[1] == ':') p += "\\";
+            if (p.Length > 0 && (File.Exists(p) || Directory.Exists(p))) lines.Add(Path.GetFullPath(p));
+        }
+        if (lines.Count == 0) return 1;
+        File.AppendAllLines(Path.Combine(exeDir, "scan-request.txt"), lines, new System.Text.UTF8Encoding(false));
+        try
+        {
+            using (var ev = System.Threading.EventWaitHandle.OpenExisting(@"Local\YUMRAM-V5-ShowWindow")) ev.Set();
+            return 0;
+        }
+        catch (System.Threading.WaitHandleCannotBeOpenedException) { }
+        catch (UnauthorizedAccessException) { }
+        return StartYumram(exeDir);
     }
 
     static int StartYumram(string root)

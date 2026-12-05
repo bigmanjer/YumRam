@@ -1,5 +1,20 @@
 # Changelog
 
+# YUMRAM 5.28.0 — YUMRAM's own threat database, Scan with YUMRAM
+
+- **YUMRAM threat database** (user: "why don't we create our own base from these open sources"): extra malware rules
+  that ClamAV loads next to its official virus list, rebuilt every day on GitHub (`Tools/Build-ThreatDb.ps1`,
+  `.github/workflows/threat-db.yml`) the way antivirus labs do it: malware-family YARA rules from open rule sets
+  (Yara-Rules, GPL-2.0; Neo23x0 signature-base, DRL 1.1 - credit kept), YUMRAM's own rules (first one: hidden XMRig
+  crypto-miners from cracked games), every file compile-checked in ClamAV and tested against 12,000 clean Windows and
+  Program Files programs - any rule with a false alarm is dropped (3 caught on the first build). Malware hashes from
+  abuse.ch join once its free Auth-Key is set as a GitHub secret. Downloaded with the virus list, SHA-256 checked,
+  switchable off in Security › ClamAV. Measured: scans are not slower with it.
+- **Scan with YUMRAM** (right-click menu; every security suite has it): right-click a file, folder or USB drive
+  (Windows 11: Show more options) and ClamAV checks it straight away in YUMRAM. Opt-in in Security › ClamAV; for
+  your account only, no administrator.
+- **Runs on top of 5.27.1** (the stability-test, duplicate and packaging fixes made on GitHub).
+
 # YUMRAM 5.27.1 — Stability and reliability fixes
 
 - **More accurate stability results on low-memory PCs:** if Windows cannot allocate the RAM test block, YUMRAM reports that RAM was not tested instead of implying a pass or faulty RAM. CPU and RAM errors already detected remain visible even if the test is cancelled or RAM allocation fails.

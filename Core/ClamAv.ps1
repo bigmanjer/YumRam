@@ -150,11 +150,59 @@ function Update-YumClamAvDatabase {
     $info=Get-YumClamAvDatabaseInfo
     if($code -eq 0 -or ($info.Ready -and $info.AgeDays -lt 1)){
         Set-YumClamAvState -Values @{DatabaseChecked=(Get-Date).ToString('o')}
-        return [pscustomobject]@{Success=$true;Message=('Virus list {0} ({1} MB).' -f $info.Text,$info.SizeMB)}
+        $extra=''; try{ if($Progress){ $Progress.Step='Updating YUMRAM''s own threat rules…' }; $td=Update-YumThreatDb; if($td.Success -and $script:Yum.Config['ClamYumramDb'] -ne $false){ $extra=' '+[string]$td.Message } }catch{}
+        return [pscustomobject]@{Success=$true;Message=('Virus list {0} ({1} MB).{2}' -f $info.Text,$info.SizeMB,$extra)}
     }
     $why=@($out | Where-Object { $_ -match 'ERROR|WARNING|Can''t|failed|cool-down|rate' } | Select-Object -First 2) -join ' '
     if($out -join ' ' -match '429|cool-down|rate limit'){ $why='The ClamAV servers asked YUMRAM to wait (they limit downloads). Try again in an hour.' }
     return [pscustomobject]@{Success=$false;Message=$(if($why){$why}else{'freshclam exit code {0}' -f $code})}
+}
+
+# 5.28.0 (user: "create our own base from these open sources"): YUMRAM's own threat database - malware rules built and
+# false-alarm-tested every day on GitHub (Tools\Build-ThreatDb.ps1), loaded by ClamAV next to its official list.
+$script:YumThreatDbApi='https://api.github.com/repos/bmjsoftware/YumRam/releases/tags/threat-db'
+function Get-YumThreatDbInfo {
+    # What is installed: @{Version;RuleFiles;Hashes;Built} from its manifest, or $null.
+    try{ $m=Join-Path (Get-YumClamAvPaths).Database 'yumram-threat-db.json'; if([IO.File]::Exists($m)){ return (Get-Content -LiteralPath $m -Raw | ConvertFrom-Json) } }catch{}
+    return $null
+}
+function Update-YumThreatDb {
+    # Downloads the newest YUMRAM threat database when it changed. Only yumram_*.yar / .hsb files and the manifest are
+    # accepted, after the SHA-256 GitHub publishes for the download matches. Returns @{Success;Message;Changed}.
+    if($script:Yum.Config['ClamYumramDb'] -eq $false){ return [pscustomobject]@{Success=$true;Changed=$false;Message='YUMRAM threat database is turned off.'} }
+    $p=Get-YumClamAvPaths
+    if(-not [IO.Directory]::Exists($p.Database)){ return [pscustomobject]@{Success=$false;Changed=$false;Message='No ClamAV database folder yet.'} }
+    try{
+        [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $r=Invoke-RestMethod -Uri $script:YumThreatDbApi -Headers @{'User-Agent'='YUMRAM-PC-care';'Accept'='application/vnd.github+json'} -TimeoutSec 30
+        $a=$r.assets | Where-Object { [string]$_.name -eq 'yumram-threat-db.zip' } | Select-Object -First 1
+        if($null -eq $a){ return [pscustomobject]@{Success=$false;Changed=$false;Message='The YUMRAM threat database is not published yet.'} }
+        $sha=''; if([string]$a.digest -match '^sha256:([0-9a-fA-F]{64})$'){ $sha=$Matches[1].ToLowerInvariant() }
+        if(-not $sha){ return [pscustomobject]@{Success=$false;Changed=$false;Message='GitHub gave no SHA-256 for the threat database, so it was not installed.'} }
+        $st=Get-YumClamAvState; $have=''; try{ if($st -and $st.PSObject.Properties['ThreatDbSha']){ $have=[string]$st.ThreatDbSha } }catch{}
+        $info=Get-YumThreatDbInfo
+        if($have -eq $sha -and $null -ne $info){ return [pscustomobject]@{Success=$true;Changed=$false;Message=('YUMRAM threat database is current ({0} rule files).' -f $info.RuleFiles)} }
+        $tmp=Join-Path $env:TEMP ('yum-tdb-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
+        try{
+            $zip=Join-Path $tmp 'db.zip'
+            $wc=New-Object Net.WebClient; $wc.Headers['User-Agent']='YUMRAM-PC-care'; try{ $wc.DownloadFile([string]$a.browser_download_url,$zip) } finally { $wc.Dispose() }
+            if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha){ throw 'The download does not match its published SHA-256 - not installed.' }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $x=Join-Path $tmp 'x'; [IO.Compression.ZipFile]::ExtractToDirectory($zip,$x)
+            $files=@(Get-ChildItem -LiteralPath $x -File)
+            $bad=@($files | Where-Object { $_.Name -notmatch '^(yumram_[A-Za-z0-9_-]+\.(yar|hsb)|yumram-threat-db\.json)$' })
+            if($bad.Count -or -not @($files | Where-Object { $_.Name -eq 'yumram-threat-db.json' }).Count){ throw 'Unexpected files in the threat database - not installed.' }
+            foreach($old in @(Get-ChildItem -LiteralPath $p.Database -File -Filter 'yumram_*')){ Remove-Item -LiteralPath $old.FullName -Force }
+            foreach($f in $files){ Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $p.Database $f.Name) -Force }
+        } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+        Set-YumClamAvState -Values @{ThreatDbSha=$sha;ThreatDbChecked=(Get-Date).ToString('o')}
+        $info=Get-YumThreatDbInfo
+        return [pscustomobject]@{Success=$true;Changed=$true;Message=('YUMRAM threat database {0}: {1} rule files{2}.' -f $info.Version,$info.RuleFiles,$(if([int]$info.Hashes){', {0:N0} malware hashes' -f [int]$info.Hashes}else{''}))}
+    }catch{ return [pscustomobject]@{Success=$false;Changed=$false;Message=('YUMRAM threat database not updated: {0}' -f $_.Exception.Message)} }
+}
+function Remove-YumThreatDb {
+    # Turned off: ClamAV goes back to its official list only.
+    try{ $p=Get-YumClamAvPaths; foreach($old in @(Get-ChildItem -LiteralPath $p.Database -File -Filter 'yumram_*' -ErrorAction SilentlyContinue)){ Remove-Item -LiteralPath $old.FullName -Force }; Remove-Item -LiteralPath (Join-Path $p.Database 'yumram-threat-db.json') -Force -ErrorAction SilentlyContinue; Set-YumClamAvState -Values @{ThreatDbSha=''} }catch{}
 }
 
 function Get-YumClamScanTargets {
