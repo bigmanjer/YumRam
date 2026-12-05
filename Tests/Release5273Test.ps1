@@ -75,4 +75,14 @@ try{
 } finally { Remove-Item -LiteralPath $tree -Recurse -Force -ErrorAction SilentlyContinue }
 Assert-That ([bool](Test-YumDiskSpaceProtected -Path (Join-Path $env:windir 'System32')) -and [bool](Test-YumDiskSpaceProtected -Path 'D:\') -and [bool](Test-YumDiskSpaceProtected -Path $env:USERPROFILE)) 'Windows, drive roots and personal folders are never removed.'
 Assert-That (-not [bool](Test-YumDiskSpaceProtected -Path (Join-Path $env:TEMP 'something.iso'))) 'Ordinary files can be removed.'
-Write-Host 'Release5273Test passed (leftovers of removed programs, tasks and startup entries, file counts, disk space).'
+# Disk cleanup on every drive: Steam libraries (from Steam's own list) and chkdsk fragments; measuring reports progress.
+. (Join-Path $repoRoot 'Core\DiskCleanup.ps1')
+$cats=@(Get-YumDiskJunkCategories); Assert-That (@($cats | Where-Object Key -eq 'SteamLibraries').Count -eq 1 -and @($cats | Where-Object Key -eq 'DiskCheck').Count -eq 1) 'Every-drive categories exist.'
+Assert-That (@($cats | Where-Object { $_.Key -in 'SteamLibraries','DiskCheck' -and ($_.Advice -ne 'YourCall' -or [bool]$_.Auto) }).Count -eq 0) 'Every-drive categories are your call and never in the automatic clean.'
+Assert-That (@(Get-YumSteamLibraryJunk | Where-Object { $_ -notmatch '\\steamapps\\(shadercache|temp|workshop\\temp)$' }).Count -eq 0) 'Only shader caches and temp folders of Steam libraries.'
+Assert-That (@(Get-YumDiskCheckFolders | Where-Object { [IO.Path]::GetFileName($_) -notmatch '^FOUND\.\d{3}$' }).Count -eq 0) 'Only FOUND.nnn folders.'
+$mp=[hashtable]::Synchronized(@{}); $mrows=@(Measure-YumDiskJunk -Progress $mp)
+Assert-That ($mrows.Count -eq $cats.Count -and [int]$mp['Done'] -eq $cats.Count -and [int]$mp['Total'] -eq $cats.Count) 'Measuring reports every category as done.'
+$dcx=[IO.File]::ReadAllText((Join-Path $repoRoot 'UI\Xaml\DiskCleanup.xaml'))
+Assert-That ($dcx -match 'x:Name="SumDrivesMore"' -and $dcx -match 'x:Name="UsageExplorer"') 'Disk cleanup shows other drives and opens Disk space.'
+Write-Host 'Release5273Test passed (leftovers of removed programs, tasks and startup entries, file counts, disk space, every drive).'

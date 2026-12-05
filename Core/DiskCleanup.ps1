@@ -224,6 +224,11 @@ function Get-YumDiskJunkCategories {
         [pscustomobject]@{Key='PreviousWindows';Name='Previous Windows installation (Windows.old)';Advice='YourCall';Admin=$true;Auto=$false;MinAgeHours=0;Patterns=@();Owned=$true
             Roots=@((Join-Path $env:SystemDrive 'Windows.old'),(Join-Path $env:SystemDrive '$Windows.~BT'),(Join-Path $env:SystemDrive '$Windows.~WS'))
             Why='The copy of your old Windows kept after a big Windows upgrade, so you can go back, and the upgrade''s leftover download folders.';Effect='Your call: you can no longer go back to the previous Windows version. YUMRAM removes the folders itself (it takes ownership of the files Windows locked; links inside are never followed).'}
+        # 5.27.3 (user: "disk cleanup for more than one drive"): game libraries and disk-check leftovers on every drive.
+        [pscustomobject]@{Key='SteamLibraries';Name='Steam libraries on every drive: shader caches and temp files';Advice='YourCall';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@(Get-YumSteamLibraryJunk)
+            Why='Each Steam game library (on any drive) keeps compiled graphics shaders per game and temporary files from installs and updates. Found through Steam''s own list of libraries.';Effect='Your call: Steam builds the shaders again, so a game''s first start can take longer or stutter for a minute. Games, saves, downloads in progress and settings are never touched.'}
+        [pscustomobject]@{Key='DiskCheck';Name='Disk check fragments (FOUND.000) on every drive';Advice='YourCall';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@(Get-YumDiskCheckFolders)
+            Why='Pieces of broken files that Windows'' disk check (chkdsk) rescued after a crash or power cut, saved as FILE0000.CHK files in FOUND.000 folders at the top of a drive.';Effect='Your call: they are almost never usable - open the folder first if you lost something after a crash.'}
         [pscustomobject]@{Key='Recycle';Name='Recycle Bin';Advice='YourCall';Admin=$false;Auto=$false;MinAgeHours=0;Patterns=@();Roots=@(Get-YumRecycleBinFolders)
             Why='Files you deleted. They stay in the Recycle Bin until it is emptied.';Effect='Your call: emptying it is permanent - check there is nothing you still want first. YUMRAM empties your own Recycle Bin on every drive itself; other accounts'' are not touched.'}
     )
@@ -306,6 +311,36 @@ function Get-YumRecycleBinFolders {
     @([IO.DriveInfo]::GetDrives() | Where-Object { try{ $_.IsReady -and $_.DriveType -in 'Fixed','Removable' }catch{$false} } | ForEach-Object { Join-Path $_.RootDirectory.FullName ('$Recycle.Bin\'+$sid) } | Where-Object { [IO.Directory]::Exists($_) })
 }
 
+function Get-YumFixedDriveRoots {
+    # Every ready local drive (fixed or USB): C:\, D:\ … Network drives are left alone.
+    @([IO.DriveInfo]::GetDrives() | Where-Object { try{ $_.IsReady -and $_.DriveType -in 'Fixed','Removable' }catch{$false} } | ForEach-Object { $_.RootDirectory.FullName })
+}
+
+function Get-YumSteamLibraries {
+    # 5.27.3: every Steam library folder, from Steam's own steamapps\libraryfolders.vdf ("path" lines), on any drive.
+    $steam=''
+    try{ $steam=[string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction Stop).SteamPath }catch{}
+    if(-not $steam){ $pf86=${env:ProgramFiles(x86)}; if($pf86){ $steam=Join-Path $pf86 'Steam' } }
+    if(-not $steam){ return @() }
+    $steam=$steam.Replace('/','\').TrimEnd('\')
+    $libs=New-Object System.Collections.Generic.List[string]; [void]$libs.Add($steam)
+    try{
+        $vdf=Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if([IO.File]::Exists($vdf)){ foreach($m in [regex]::Matches([IO.File]::ReadAllText($vdf),'"path"\s+"([^"]+)"')){ [void]$libs.Add(($m.Groups[1].Value -replace '\\\\','\').TrimEnd('\')) } }
+    }catch{}
+    $seen=@{}
+    @(foreach($l in $libs){ $k=$l.ToLowerInvariant(); if($seen.ContainsKey($k)){ continue }; $seen[$k]=$true; if([IO.Directory]::Exists([IO.Path]::Combine($l,'steamapps'))){ $l } })
+}
+
+function Get-YumSteamLibraryJunk {
+    @(foreach($l in Get-YumSteamLibraries){ foreach($s in 'steamapps\shadercache','steamapps\temp','steamapps\workshop\temp'){ $p=[IO.Path]::Combine($l,$s); if([IO.Directory]::Exists($p)){ $p } } })
+}
+
+function Get-YumDiskCheckFolders {
+    # FOUND.000, FOUND.001 … at the top of each drive (chkdsk's rescued fragments).
+    @(foreach($r in Get-YumFixedDriveRoots){ try{ foreach($d in [IO.Directory]::GetDirectories($r,'FOUND.*')){ if([IO.Path]::GetFileName($d) -match '^FOUND\.\d{3}$'){ $d } } }catch{} })
+}
+
 function Get-YumOpenCacheApps {
     # 5.15.3: programs that are open now and hold caches in the chosen categories (their files in use are skipped).
     param([string[]]$Keys)
@@ -313,6 +348,7 @@ function Get-YumOpenCacheApps {
         Browser=@(@('chrome','Chrome'),@('msedge','Edge'),@('brave','Brave'),@('opera','Opera'),@('vivaldi','Vivaldi'),@('firefox','Firefox'))
         AppCache=@(@('slack','Slack'),@('claude','Claude'),@('Zoom','Zoom'),@('AcroRd32','Adobe Reader'),@('Acrobat','Adobe Acrobat'),@('vlc','VLC'),@('gimp-2.10','GIMP'),@('gimp-3.0','GIMP'),@('discord','Discord'),@('spotify','Spotify'),@('steamwebhelper','Steam'),@('EpicGamesLauncher','Epic Games'),@('ms-teams','Teams'),@('Teams','Teams (classic)'),@('steam','Steam'),@('Code','VS Code'))
         DevCaches=@(@('node','Node.js'),@('dotnet','.NET'),@('pip','pip'),@('go','Go'))
+        SteamLibraries=@(@('steam','Steam'))
     }
     $running=@{}; foreach($p in @(Get-Process -ErrorAction SilentlyContinue)){ $running[$p.ProcessName.ToLowerInvariant()]=$true }
     $names=foreach($k in @($Keys)){ foreach($e in @($map[$k])){ if($null -ne $e -and $running.ContainsKey(([string]$e[0]).ToLowerInvariant())){ $e[1] } } }
@@ -327,7 +363,7 @@ function Measure-YumDiskJunk {
     Initialize-YumDiskWalkType
     $admin=$false; try{ $admin=Test-YumIsElevated }catch{}
     $cats=@(Get-YumDiskJunkCategories)
-    if($null -ne $Progress){ $Progress.Total=$cats.Count; $Progress.Done=0 }
+    if($null -ne $Progress){ $Progress['Total']=$cats.Count; $Progress['Done']=0; $Progress['Found']=0.0 }
     foreach($c in $cats){
         if($null -ne $Progress){ $Progress.Current=[string]$c.Name }
         $bytes=0L;$files=0L
@@ -339,7 +375,7 @@ function Measure-YumDiskJunk {
         [pscustomobject]@{Key=$c.Key;Name=$c.Name;Advice=$c.Advice;Why=$c.Why;Effect=$c.Effect;Auto=[bool]$c.Auto;NeedsAdmin=[bool]$c.Admin;Locked=$locked;Bytes=$bytes;Files=$files;Special=$special;Roots=@($c.Roots | Where-Object { $_ -and [IO.Directory]::Exists([string]$_) })
             SizeText=$(if($windowsSizes){'Windows checks'}else{Format-YumBytes $bytes});Selected=($c.Advice -eq 'Clean' -and -not $locked -and $bytes -gt 0 -and -not $special)
             SubTitle=$(if($locked){'needs YUMRAM to run as administrator'}elseif($windowsSizes){'Windows'' own tool works out the size while cleaning (a few minutes)'}elseif($files -gt 0){('{0:N0} files' -f $files)}else{'nothing to clean'})}
-        if($null -ne $Progress){ $Progress.Done=[int]$Progress.Done+1; $Progress.Found=[double]$Progress.Found+[double]$bytes }
+        if($null -ne $Progress){ $Progress['Done']=[int]$Progress['Done']+1; $Progress['Found']=[double]$Progress['Found']+[double]$bytes }
     }
 }
 

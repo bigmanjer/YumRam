@@ -108,6 +108,16 @@ function Update-YumDiskSummary {
     $ui.SumJunk.Text=Format-YumBytes (Get-YumSum $sel 'Bytes')
     try{ $d=New-Object IO.DriveInfo ($env:SystemDrive); $usedPct=100*(1-$d.AvailableFreeSpace/[double]$d.TotalSize); $ui.SumDrive.Text=('{0} of {1}' -f (Format-YumBytes $d.AvailableFreeSpace),(Format-YumBytes $d.TotalSize)); $ui.SumDriveBar.Value=$usedPct
          $ui.SumDriveBar.Foreground=Get-YumBrush $(if($usedPct -ge 90){'#F87171'}elseif($usedPct -ge 80){'#FBBF24'}else{'#7DD3FC'}) }catch{}
+    # 5.27.3 (user: "disk cleanup for more than one drive"): the other drives' free space under the Windows drive.
+    try{
+        $sys=([string]$env:SystemDrive).TrimEnd('\').ToUpperInvariant()
+        $others=@([IO.DriveInfo]::GetDrives() | Where-Object { try{ $_.IsReady -and $_.DriveType -in 'Fixed','Removable' -and $_.TotalSize -gt 0 -and $_.Name.TrimEnd('\').ToUpperInvariant() -ne $sys }catch{$false} })
+        if($others.Count){
+            $ui.SumDrivesMore.Text=(($others | ForEach-Object { '{0} {1} free' -f $_.Name.TrimEnd('\'),(Format-YumBytes $_.AvailableFreeSpace) }) -join '  •  ')
+            $ui.SumDrivesMore.ToolTip=(($others | ForEach-Object { $pct=[math]::Round(100*(1-$_.AvailableFreeSpace/[double]$_.TotalSize)); '{0} {1}: {2} free of {3} ({4}% full)' -f $_.Name.TrimEnd('\'),$(if($_.VolumeLabel){$_.VolumeLabel}else{'Local disk'}),(Format-YumBytes $_.AvailableFreeSpace),(Format-YumBytes $_.TotalSize),$pct }) -join "`n")
+            $ui.SumDrivesMore.Visibility='Visible'
+        } else { $ui.SumDrivesMore.Visibility='Collapsed' }
+    }catch{}
     $ui.SumFreed.Text=Format-YumBytes ([double]$script:Yum.Config['DiskCleanupFreedTotal'])
     $ui.AutoClean.IsChecked=[bool]$script:Yum.Config['DiskAutoClean']
     $last=[string]$script:Yum.Config['DiskCleanupLast']
@@ -366,7 +376,7 @@ function Show-YumDiskCleanup {
         [xml]$xaml=Read-YumXamlText -Path (Join-Path $script:Yum.Root 'UI\Xaml\DiskCleanup.xaml')
         $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
         $ui=@{}
-        foreach($n in 'UsageTypes','TidyScan','TidyRemove','TidyStatus','TidyList','DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
+        foreach($n in 'UsageTypes','TidyScan','TidyRemove','TidyStatus','TidyList','DupScan','DupRemove','DupStatus','DupList','CleanProgress','CleanProgressText','CleanProgressCount','CleanProgressBar','PickAll','Junk','Reload','AdminPill','AdminText','RestartAdmin','SumJunk','SumDrive','SumDriveBar','SumDrivesMore','UsageExplorer','SumFreed','AutoClean','AutoLast','CleanSelected','UsagePath','UsageStatus','UsageScan','UsageUp','UsageOpen','UsageTabs','UsageFolders','UsageFiles','ExplainTitle','ExplainSub','ExplainWhy','ExplainBody','ExplainEffect','ExplainUndo','LastResult','OpenFolder','SeeDeleted','Close','Details'){$ui[$n]=$window.FindName($n);if($null -eq $ui[$n]){throw "Disk cleanup page control missing: $n"}}
         $state=@{Window=$window;Ui=$ui;Rows=@();Picked=@{};Busy=$false;Usage=$null;Progress=$null}
         $window.Tag=$state
         foreach($c in 'Junk','Reload','AutoClean','CleanSelected','UsageScan','UsageUp','UsageOpen','UsageFolders','UsageFiles','DupScan','DupRemove','DupList','TidyScan','TidyRemove','TidyList','Close'){$ui[$c].Tag=$state}
@@ -424,6 +434,7 @@ function Show-YumDiskCleanup {
             $st.Ui.DupStatus.Text=('{0} copies moved to the Recycle Bin, {1} freed.{2}' -f $r.Removed,(Format-YumBytes $r.Freed),$(if(@($r.Failed).Count){' Not moved: '+(@($r.Failed) -join ', ')}else{''}))
             Update-YumDupButton -State $st; try{ Show-YumToast -Text ('{0} freed' -f (Format-YumBytes $r.Freed)) }catch{} }catch{ $s.Tag.Ui.DupStatus.Text=$_.Exception.Message } })
         $ui.UsageScan.Add_Click({param($s,$e) if($null -ne $s.Tag['Usage']){ Stop-YumDiskUsage -State $s.Tag } else { Start-YumDiskUsage -State $s.Tag -Path ([string]$s.Tag.Ui.UsagePath.Text).Trim() } })
+        $ui.UsageExplorer.Add_Click({param($s,$e) Open-YumPage -Key 'DiskSpace' })
         $ui.UsageUp.Add_Click({param($s,$e) try{ $p=[IO.Directory]::GetParent(([string]$s.Tag.Ui.UsagePath.Text).TrimEnd('\')); if($null -ne $p){ Start-YumDiskUsage -State $s.Tag -Path $p.FullName } }catch{} })
         $ui.UsageFolders.Add_MouseDoubleClick({param($s,$e) try{ $it=$s.SelectedItem; if($null -ne $it -and [bool]$it.IsFolder){ Start-YumDiskUsage -State $s.Tag -Path ([string]$it.Path) } }catch{} })
         $ui.UsageOpen.Add_Click({param($s,$e)
