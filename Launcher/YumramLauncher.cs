@@ -74,7 +74,7 @@ static class YumramLauncher
         return null;
     }
 
-    // 5.28.0: "Scan with YUMRAM" in the right-click menu: YUMRAM.exe --scan <file, folder or drive>. The path is handed
+    // 5.27.2: "Scan with YUMRAM" in the right-click menu: YUMRAM.exe --scan <file, folder or drive>. The path is handed
     // to the YUMRAM that is running (a request file + its "show window" signal) or YUMRAM is started and finds it.
     static int ScanRequest(string[] args, string exeDir)
     {

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 BMJ Software
 # YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 <#
-5.28.0 (user: "why don't we create our own base from these open sources"): builds YUMRAM's own threat database - extra
+5.27.2 (user: "why don't we create our own base from these open sources"): builds YUMRAM's own threat database - extra
 detection rules that ClamAV loads next to its official virus list. Run daily by .github/workflows/threat-db.yml.
 
   1. Collect  - malware-family YARA rules from open rule sets (Yara-Rules: GPL-2.0; Neo23x0 signature-base: DRL 1.1,

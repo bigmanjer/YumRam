@@ -844,7 +844,7 @@ function Get-YumDonateUrl {
     $u=([string]$script:Yum.Config['DonateUrl']).Trim()
     # Not set (older settings, or the empty default 5.21.1 shipped with) = YUMRAM's own Donatr page. 'off' hides the button.
     if(-not $u){ $u='https://donatr.ee/bmjsoftware/' }
-    # 5.28.0: the Donatr page moved from /bigmanjer to /bmjsoftware (the old one is gone) - settings saved by 5.27 and
+    # 5.27.2: the Donatr page moved from /bigmanjer to /bmjsoftware (the old one is gone) - settings saved by 5.27 and
     # older still carry the old default, so it is read as the new page.
     if($u -match '^https://(www\.)?donatr\.ee/bigmanjer/?$'){ $u='https://donatr.ee/bmjsoftware/' }
     if($u -eq 'off'){ return '' }

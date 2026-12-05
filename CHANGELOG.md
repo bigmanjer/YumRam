@@ -1,6 +1,6 @@
 # Changelog
 
-# YUMRAM 5.28.0 — YUMRAM's own threat database, Scan with YUMRAM
+# YUMRAM 5.27.2 — YUMRAM's own threat database, Scan with YUMRAM
 
 - **YUMRAM threat database** (user: "why don't we create our own base from these open sources"): extra malware rules
   that ClamAV loads next to its official virus list, rebuilt every day on GitHub (`Tools/Build-ThreatDb.ps1`,

@@ -158,7 +158,7 @@ function Update-YumClamAvDatabase {
     return [pscustomobject]@{Success=$false;Message=$(if($why){$why}else{'freshclam exit code {0}' -f $code})}
 }
 
-# 5.28.0 (user: "create our own base from these open sources"): YUMRAM's own threat database - malware rules built and
+# 5.27.2 (user: "create our own base from these open sources"): YUMRAM's own threat database - malware rules built and
 # false-alarm-tested every day on GitHub (Tools\Build-ThreatDb.ps1), loaded by ClamAV next to its official list.
 $script:YumThreatDbApi='https://api.github.com/repos/bmjsoftware/YumRam/releases/tags/threat-db'
 function Get-YumThreatDbInfo {

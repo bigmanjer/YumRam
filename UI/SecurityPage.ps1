@@ -113,7 +113,7 @@ function Update-YumClamPanel {
     if($cs -and $cs.PSObject.Properties['LastScan'] -and $cs.LastScan){ try{ $last=('Last scan {0:g}: {1:N0} files, {2}.' -f [datetime]$cs.LastScan,[int]$cs.LastScanFiles,$(if([int]$cs.LastScanFound){'{0} found' -f [int]$cs.LastScanFound}else{'nothing found'})) }catch{} }
     $ver=if($cs -and $cs.PSObject.Properties['EngineVersion']){'ClamAV {0}' -f $cs.EngineVersion}elseif($c.Own){'ClamAV'}else{'ClamAV (installed by you)'}
     $ui.ClamStatus.Text=if(-not $ready){'{0} is installed, but it has no virus list yet - press Update virus list (about 110 MB the first time).' -f $ver}else{'{0}  •  virus list {1}.  {2}' -f $ver,$db.Text,$last}
-    # 5.28.0: YUMRAM's own threat rules next to the official list.
+    # 5.27.2: YUMRAM's own threat rules next to the official list.
     try{ if($ready -and $script:Yum.Config['ClamYumramDb'] -ne $false){ $ti=Get-YumThreatDbInfo; $ui.ClamStatus.Text+=$(if($ti){'  •  YUMRAM rules: {0} ({1} rule files{2})' -f $ti.Version,$ti.RuleFiles,$(if([int]$ti.Hashes){', {0:N0} hashes' -f [int]$ti.Hashes}else{''})}else{'  •  YUMRAM rules: arrive with the next virus-list update'}) } }catch{}
     $ui.SumClam.Text=if(-not $ready){'No virus list'}elseif($cs -and $cs.PSObject.Properties['LastScan'] -and $cs.LastScan){ if([int]$cs.LastScanFound){'{0} found' -f [int]$cs.LastScanFound}else{'Clean'} }else{'Ready - not run'}
     if($ready -and $db.AgeDays -gt 3){ $ui.ClamStatus.Text+='  The virus list is old - update it before scanning.' }
@@ -509,9 +509,9 @@ function Show-YumSecurity {
         $ui.ClamAuto.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamAutoUpdate']=[bool]$s.IsChecked; [void](Save-YumConfig) }catch{} })
         # 5.25.1: USB drives and a weekly quick scan (both opt-in).
         $ui.ClamMenu.IsChecked=(Test-YumScanMenu); $ui.ClamMenu.Tag=$state
-        $ui.ClamMenu.Add_Click({param($s,$e) try{ Set-YumScanMenu -On ([bool]$s.IsChecked); try{ Show-YumToast -Text $(if($s.IsChecked){'Right-click a file, folder or drive > Show more options > Scan with YUMRAM'}else{'Scan with YUMRAM removed from the right-click menu'}) }catch{} }catch{ $s.IsChecked=(Test-YumScanMenu); $s.Tag.Ui.Details.Text=$_.Exception.Message } })   # 5.28.0
+        $ui.ClamMenu.Add_Click({param($s,$e) try{ Set-YumScanMenu -On ([bool]$s.IsChecked); try{ Show-YumToast -Text $(if($s.IsChecked){'Right-click a file, folder or drive > Show more options > Scan with YUMRAM'}else{'Scan with YUMRAM removed from the right-click menu'}) }catch{} }catch{ $s.IsChecked=(Test-YumScanMenu); $s.Tag.Ui.Details.Text=$_.Exception.Message } })   # 5.27.2
         $ui.ClamYumDb.IsChecked=($script:Yum.Config['ClamYumramDb'] -ne $false)
-        $ui.ClamYumDb.Add_Click({param($s,$e) try{ $on=[bool]$s.IsChecked; $script:Yum.Config['ClamYumramDb']=$on; [void](Save-YumConfig); if(-not $on){ Remove-YumThreatDb; try{ Show-YumToast -Text 'YUMRAM threat rules off - ClamAV uses its official list only' }catch{} } else { try{ Show-YumToast -Text 'YUMRAM threat rules on - they arrive with the next virus-list update' }catch{} }; Update-YumClamPanel -State $s.Tag }catch{} }); $ui.ClamYumDb.Tag=$state   # 5.28.0
+        $ui.ClamYumDb.Add_Click({param($s,$e) try{ $on=[bool]$s.IsChecked; $script:Yum.Config['ClamYumramDb']=$on; [void](Save-YumConfig); if(-not $on){ Remove-YumThreatDb; try{ Show-YumToast -Text 'YUMRAM threat rules off - ClamAV uses its official list only' }catch{} } else { try{ Show-YumToast -Text 'YUMRAM threat rules on - they arrive with the next virus-list update' }catch{} }; Update-YumClamPanel -State $s.Tag }catch{} }); $ui.ClamYumDb.Tag=$state   # 5.27.2
         $ui.ClamUsb.IsChecked=($script:Yum.Config['ClamScanUsb'] -eq $true); $ui.ClamWeekly.IsChecked=($script:Yum.Config['ClamWeeklyScan'] -eq $true)
         $ui.ClamUsb.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamScanUsb']=[bool]$s.IsChecked; [void](Save-YumConfig); try{ Show-YumToast -Text $(if($s.IsChecked){'USB drives you plug in will be checked by ClamAV'}else{'USB drives are no longer checked'}) }catch{} }catch{} })
         $ui.ClamWeekly.Add_Click({param($s,$e) try{ $script:Yum.Config['ClamWeeklyScan']=[bool]$s.IsChecked; [void](Save-YumConfig); try{ Show-YumToast -Text $(if($s.IsChecked){'ClamAV will run a quick scan once a week'}else{'Weekly quick scan turned off'}) }catch{} }catch{} })
@@ -525,7 +525,7 @@ function Show-YumSecurity {
     } catch { Write-YumLogException -Context 'Security page failed' -Exception $_.Exception; Show-YumMessage -Message ("Security could not be opened.`n`n{0}" -f $_.Exception.Message) -Title 'YUMRAM - Security' -Buttons 'OK' -Icon 'Error' }
 }
 
-# 5.28.0 (security suites: "Scan with ..." in Explorer's right-click menu): files, folders and drives. Per-user entries
+# 5.27.2 (security suites: "Scan with ..." in Explorer's right-click menu): files, folders and drives. Per-user entries
 # (no administrator); YUMRAM.exe --scan hands the path to the running YUMRAM through scan-request.txt.
 $script:YumScanMenuKeys=@('Software\Classes\*\shell\YUMRAMScan','Software\Classes\Directory\shell\YUMRAMScan','Software\Classes\Drive\shell\YUMRAMScan')
 function Test-YumScanMenu { try{ $k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:YumScanMenuKeys[0]+'\command'); if($k){ $k.Close(); return $true } }catch{}; return $false }

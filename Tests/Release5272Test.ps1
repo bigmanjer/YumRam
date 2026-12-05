@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 # Copyright (C) 2026 BMJ Software
 # YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
-# 5.28.0: YUMRAM threat database (build pipeline, safe install), right-click Scan with YUMRAM, deterministic duplicates.
+# 5.27.2: YUMRAM threat database (build pipeline, safe install), right-click Scan with YUMRAM, deterministic duplicates.
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $repoRoot=Split-Path -Parent $PSScriptRoot
@@ -24,7 +24,7 @@ Assert-That ($c -match 'Update-YumThreatDb' -and $c -match 'releases/tags/threat
 # The real ClamAV (when installed here) detects the own rule's target and nothing in plain text.
 $cl=Find-YumClamAv
 if($cl){
-    $d=Join-Path $env:TEMP ('yum528-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $d | Out-Null
+    $d=Join-Path $env:TEMP ('yum5272-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $d | Out-Null
     try{
         Copy-Item (Join-Path $repoRoot 'Tools\ThreatDb\yumram-own.yar') (Join-Path $d 'yumram_own.yar')
         [IO.File]::WriteAllText((Join-Path $d 'miner.bin'),'{"url":"stratum+tcp://pool.example:3333","donate-level":1,"algo":"randomx"} XMRig')
@@ -42,4 +42,4 @@ Assert-That ([IO.File]::ReadAllText((Join-Path $repoRoot 'UI\MainWindow.ps1')) -
 # --- duplicates keep the same copy when times tie
 $dup=[IO.File]::ReadAllText((Join-Path $repoRoot 'Core\Duplicates.ps1'))
 Assert-That ($dup -match 'CreationTimeUtc\.Ticks' -and $dup -match '\[string\]\$_\.FullName') 'Duplicate copies with equal times keep a fixed one (5.27.1 ordering).'
-Write-Host 'Release528Test passed (threat database pipeline and install, right-click scan, duplicates).'
+Write-Host 'Release5272Test passed (threat database pipeline and install, right-click scan, duplicates).'
