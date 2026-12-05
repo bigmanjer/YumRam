@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 # Copyright (C) 2026 BMJ Software
 # YUMRAM is free software under the GNU GPL v3 or later (SPDX: GPL-3.0-or-later). See LICENSE. No warranty.
 # 5.27.3 Disk space page (Core\DiskSpace.ps1 measures). User: "disk cleanup for more than one drive; I would like a
